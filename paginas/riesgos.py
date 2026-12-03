@@ -6,7 +6,7 @@ import base_datos as bd
 import clima
 from cultivos import SEVERIDAD
 from paginas.ayuda import QUE_ES, explicar, leyenda_colores
-from paginas.comun import link_google_maps, usuario
+from paginas.comun import campos_con_ubicacion, link_google_maps, usuario
 
 
 def mostrar():
@@ -17,7 +17,7 @@ def mostrar():
     explicar("riesgos")
     leyenda_colores()
 
-    campos = [c for c in bd.listar_campos(usuario()) if c["lat"] is not None]
+    campos = campos_con_ubicacion()
     if not campos:
         st.info("No hay campos con ubicación.")
         return

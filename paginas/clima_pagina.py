@@ -8,13 +8,13 @@ import streamlit as st
 import base_datos as bd
 import clima
 from paginas.ayuda import explicar
-from paginas.comun import usuario
+from paginas.comun import campos_con_ubicacion, usuario
 
 
 def mostrar():
     st.title("⛅ Clima")
     explicar("clima")
-    campos = [c for c in bd.listar_campos(usuario()) if c["lat"] is not None]
+    campos = campos_con_ubicacion()
     if not campos:
         st.info("Marcá la ubicación de un campo en **Campos y lotes** para ver su clima.")
         return

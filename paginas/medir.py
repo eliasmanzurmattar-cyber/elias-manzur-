@@ -15,7 +15,7 @@ from streamlit_folium import st_folium
 import base_datos as bd
 import satelite
 from paginas.ayuda import explicar
-from paginas.comun import usuario
+from paginas.comun import campos_con_ubicacion, usuario
 
 ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 
@@ -27,7 +27,7 @@ def texto_metros(metros):
 def mostrar():
     st.title("📐 Medir campos")
     explicar("medir")
-    campos = [c for c in bd.listar_campos(usuario()) if c["lat"] is not None]
+    campos = campos_con_ubicacion()
     if not campos:
         st.info("Primero marcá la ubicación del campo en **Campos y lotes**.")
         return

@@ -11,7 +11,7 @@ import base_datos as bd
 import clima
 import satelite
 from paginas.ayuda import explicar
-from paginas.comun import link_google_maps, usuario
+from paginas.comun import campos_con_ubicacion, link_google_maps, usuario
 
 
 def num(valor, unidad="", decimales=0):
@@ -204,7 +204,7 @@ def seccion_satelite(campo):
 def mostrar():
     st.title("📡 Campo en vivo")
     explicar("en_vivo")
-    campos = [c for c in bd.listar_campos(usuario()) if c["lat"] is not None]
+    campos = campos_con_ubicacion()
     if not campos:
         st.info("Marcá la ubicación de un campo en **Campos y lotes** para verlo en vivo.")
         return

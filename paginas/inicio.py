@@ -6,7 +6,7 @@ import base_datos as bd
 import clima
 from paginas.alertas import tarjeta, todas_las_alertas
 from paginas.ayuda import explicar, leyenda_colores, primeros_pasos
-from paginas.comun import usuario
+from paginas.comun import tiene_ubicacion, usuario
 
 
 def mostrar():
@@ -33,7 +33,7 @@ def mostrar():
     leyenda_colores()
     hay_riesgo = False
     for campo in campos:
-        if campo["lat"] is None:
+        if not tiene_ubicacion(campo):
             continue
         try:
             riesgos = clima.riesgos_campo(campo["lat"], campo["lon"])

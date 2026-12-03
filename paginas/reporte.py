@@ -10,7 +10,7 @@ import base_datos as bd
 import clima
 from cultivos import ESTADOS, RIEGOS, SINTOMAS, nombre_cultivo
 from paginas.ayuda import explicar
-from paginas.comun import usuario
+from paginas.comun import tiene_ubicacion, usuario
 from paginas.tareas import plata
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -24,7 +24,7 @@ def limpio(texto):
 
 def clima_del_mes(campo, desde, hasta):
     """Lluvia y temperaturas reales del mes (o lo que va del mes)."""
-    if campo["lat"] is None:
+    if not tiene_ubicacion(campo):
         return None
     hasta = min(hasta, date.today() - timedelta(days=1))
     if hasta < desde:
@@ -78,7 +78,7 @@ def armar_pdf(campo, anio, mes):
         pdf.multi_cell(0, 5.5, limpio(texto), new_x="LMARGIN", new_y="NEXT")
 
     titulo("1. El campo")
-    if campo["lat"] is not None:
+    if tiene_ubicacion(campo):
         linea(f"Ubicación: {campo['lat']}, {campo['lon']}")
     linea(f"Superficie aproximada: {campo['hectareas'] or 0:g} ha")
     if lotes:

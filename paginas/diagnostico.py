@@ -7,14 +7,14 @@ import clima
 import ia
 from cultivos import ESTADOS, RIEGOS, SINTOMAS, nombre_cultivo
 from paginas.ayuda import explicar
-from paginas.comun import elegir_lote
+from paginas.comun import elegir_lote, tiene_ubicacion
 
 
 def armar_contexto(campo, lote):
     """Escribe en texto todo lo que sabemos del lote, para dárselo a la IA."""
     partes = [f"Cultivo: {nombre_cultivo(lote['cultivo'])} {lote['variedad']}".strip(),
               f"Hectáreas: {lote['hectareas']}", f"Riego: {RIEGOS.get(lote['riego'])}"]
-    if campo["lat"] is not None:
+    if tiene_ubicacion(campo):
         partes.append(f"Ubicación: {campo['lat']}, {campo['lon']}")
         try:
             c = clima.pronostico(campo["lat"], campo["lon"])

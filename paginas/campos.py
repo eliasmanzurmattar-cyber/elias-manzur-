@@ -7,20 +7,22 @@ from streamlit_folium import st_folium
 import base_datos as bd
 from cultivos import PERFILES, RIEGOS, nombre_cultivo
 from paginas.ayuda import explicar
-from paginas.comun import link_google_maps, usuario
+from paginas.comun import SAN_JUAN, coordenadas_validas, link_google_maps, tiene_ubicacion, usuario
 
 
 def mapa_para_ubicar(lat, lon, clave):
     """Mapa donde hacés clic para marcar el campo. Devuelve (lat, lon) del clic."""
-    centro = [lat, lon] if lat is not None else [-34.6, -64.0]  # Argentina
-    m = folium.Map(location=centro, zoom_start=13 if lat is not None else 4)
+    hay_punto = coordenadas_validas(lat, lon)
+    # Si todavía no hay ubicación, el mapa arranca en San Juan
+    centro = [float(lat), float(lon)] if hay_punto else SAN_JUAN
+    m = folium.Map(location=centro, zoom_start=14 if hay_punto else 9)
     # Capa satelital (gratis, de Esri) para ver los lotes desde arriba.
     folium.TileLayer(
         tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
         attr="Esri", name="Satélite").add_to(m)
     folium.LayerControl().add_to(m)
-    if lat is not None:
-        folium.Marker([lat, lon]).add_to(m)
+    if hay_punto:
+        folium.Marker(centro).add_to(m)
     resultado = st_folium(m, height=380, use_container_width=True, returned_objects=["last_clicked"], key=clave + "_mapa")
     clic = resultado.get("last_clicked") if resultado else None
     return (round(clic["lat"], 6), round(clic["lng"], 6)) if clic else None
@@ -30,12 +32,12 @@ def formulario_campo(campo=None):
     """Sirve para crear (campo=None) o editar un campo."""
     clave = f"c{campo['id']}" if campo else "nuevo"
     # Guardamos lat/lon en la "memoria" de la página (session_state)
-    if clave + "_lat" not in st.session_state:
-        st.session_state[clave + "_lat"] = campo["lat"] if campo else None
-        st.session_state[clave + "_lon"] = campo["lon"] if campo else None
+    for eje in ("lat", "lon"):
+        if clave + "_" + eje not in st.session_state:
+            st.session_state[clave + "_" + eje] = campo[eje] if campo else None
 
     st.caption("📍 Hacé clic en el mapa donde está el campo, o escribí las coordenadas abajo.")
-    clic = mapa_para_ubicar(st.session_state[clave + "_lat"], st.session_state[clave + "_lon"], clave)
+    clic = mapa_para_ubicar(st.session_state.get(clave + "_lat"), st.session_state.get(clave + "_lon"), clave)
     # Solo usamos el clic si es nuevo (el mapa repite el último clic en cada recarga).
     if clic and clic != st.session_state.get(clave + "_ultimo_clic"):
         st.session_state[clave + "_ultimo_clic"] = clic
@@ -51,12 +53,14 @@ def formulario_campo(campo=None):
     hectareas = st.number_input("Hectáreas del campo (aproximadas)", min_value=0.0, step=1.0,
                                 value=float(campo["hectareas"] or 0) if campo else 0.0, key=clave + "_ha")
     notas = st.text_area("Notas", value=campo["notas"] if campo else "", key=clave + "_notas")
-    if lat is not None and lon is not None:
+    if coordenadas_validas(lat, lon):
         st.markdown(f"[Ver en Google Maps ↗]({link_google_maps(lat, lon)})")
 
     if st.button("💾 Guardar campo", key=clave + "_guardar", type="primary"):
         if not nombre.strip():
             st.error("Poné un nombre.")
+        elif (lat is None) != (lon is None):
+            st.error("Falta una de las dos coordenadas. Tocá el mapa donde está el campo y se completan solas.")
         else:
             bd.guardar_campo(nombre.strip(), lat, lon, notas, campo["id"] if campo else None, hectareas)
             for sufijo in ("_lat", "_lon", "_ultimo_clic", "_nombre", "_notas", "_ha"):
@@ -112,7 +116,7 @@ def mostrar():
             st.caption(f"Los lotes suman {total:g} ha.")
         elif puede_editar:
             st.caption("Todavía no tiene lotes: agregalos abajo con **➕ Agregar lote**.")
-        if campo["lat"] is not None:
+        if tiene_ubicacion(campo):
             st.markdown(f"📍 {campo['lat']}, {campo['lon']} — "
                         f"[Google Maps ↗]({link_google_maps(campo['lat'], campo['lon'])})")
         else:
