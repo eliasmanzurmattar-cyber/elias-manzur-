@@ -47,6 +47,8 @@ def formulario_campo(campo=None):
                           format="%.6f", key=clave + "_lat")
     lon = c2.number_input("Longitud (oeste = negativo)", min_value=-180.0, max_value=180.0,
                           format="%.6f", key=clave + "_lon")
+    hectareas = st.number_input("Hectáreas del campo (aproximadas)", min_value=0.0, step=1.0,
+                                value=float(campo["hectareas"] or 0) if campo else 0.0, key=clave + "_ha")
     notas = st.text_area("Notas", value=campo["notas"] if campo else "", key=clave + "_notas")
     if lat is not None and lon is not None:
         st.markdown(f"[Ver en Google Maps ↗]({link_google_maps(lat, lon)})")
@@ -55,8 +57,8 @@ def formulario_campo(campo=None):
         if not nombre.strip():
             st.error("Poné un nombre.")
         else:
-            bd.guardar_campo(nombre.strip(), lat, lon, notas, campo["id"] if campo else None)
-            for sufijo in ("_lat", "_lon", "_ultimo_clic", "_nombre", "_notas"):
+            bd.guardar_campo(nombre.strip(), lat, lon, notas, campo["id"] if campo else None, hectareas)
+            for sufijo in ("_lat", "_lon", "_ultimo_clic", "_nombre", "_notas", "_ha"):
                 st.session_state.pop(clave + sufijo, None)
             st.success("Guardado.")
             st.rerun()
@@ -97,7 +99,11 @@ def mostrar():
     for campo in bd.listar_campos(usuario()):
         lotes = bd.listar_lotes(campo["id"])
         total = sum(l["hectareas"] or 0 for l in lotes)
-        st.subheader(f"{campo['nombre']}  ·  {len(lotes)} lotes  ·  {total:g} ha")
+        st.subheader(f"{campo['nombre']}  ·  {campo['hectareas'] or 0:g} ha aprox.  ·  {len(lotes)} lotes")
+        if lotes:
+            st.caption(f"Los lotes suman {total:g} ha.")
+        elif puede_editar:
+            st.caption("Todavía no tiene lotes: agregalos abajo con **➕ Agregar lote**.")
         if campo["lat"] is not None:
             st.markdown(f"📍 {campo['lat']}, {campo['lon']} — "
                         f"[Google Maps ↗]({link_google_maps(campo['lat'], campo['lon'])})")
