@@ -16,8 +16,8 @@ Este archivo:
 import streamlit as st
 
 import base_datos as bd
-from paginas import (alertas, campos, clima_pagina, diagnostico, guias, inicio, mapa,
-                     permisos, recorrida, reporte, riesgos, sin_senal, tareas)
+from paginas import (alertas, ayuda, campos, clima_pagina, diagnostico, en_vivo, guias, inicio,
+                     mapa, permisos, recorrida, reporte, riesgos, sin_senal, tareas)
 
 st.set_page_config(page_title="AgTech", page_icon="🌱", layout="wide")
 bd.crear_tablas()
@@ -43,6 +43,7 @@ def pantalla_primer_uso():
 
 def pantalla_entrar():
     st.title("🌱 AgTech")
+    st.write("El cuaderno de campo en el celular: clima, riesgos, recorridas, tareas y costos de cada campo.")
     with st.form("entrar"):
         # Se escribe el nombre (no se muestra la lista, así desde internet
         # nadie ve quiénes trabajan con vos).
@@ -55,6 +56,7 @@ def pantalla_entrar():
                 st.rerun()
             else:
                 st.error(mensaje)
+    st.caption("¿No tenés usuario o te olvidaste el PIN? Pedíselo al dueño de la app.")
 
 
 # ---------------------------- inicio de la app ----------------------------
@@ -85,28 +87,39 @@ if time.time() - st.session_state.get("revisado_pendientes", 0) > 60:
 
 with st.sidebar:
     st.write(f"👤 **{usuario['nombre']}**" + (" (dueño)" if usuario["es_dueno"] else ""))
+    # Interruptor para mostrar u ocultar los cuadros "💡 ¿Para qué sirve esta pantalla?"
+    st.toggle("💡 Mostrar ayudas", value=True, key="modo_aprender")
     if st.button("Salir"):
         st.session_state.clear()
         st.rerun()
 
-# Armamos el menú. Cada página es una función mostrar() de la carpeta paginas/.
-menu = [
-    st.Page(inicio.mostrar, title="Inicio", icon="🏠", url_path="inicio", default=True),
-    st.Page(alertas.mostrar, title="Alertas", icon="🚨", url_path="alertas"),
-    st.Page(riesgos.mostrar, title="Riesgos por campo", icon="⚠️", url_path="riesgos"),
+# Armamos el menú, separado en grupos. Cada página es una función mostrar() de la carpeta paginas/.
+dia_a_dia = [st.Page(inicio.mostrar, title="Inicio", icon="🏠", url_path="inicio", default=True)]
+if usuario["puede_cargar"]:
+    dia_a_dia.append(st.Page(recorrida.mostrar, title="Cargar recorrida", icon="📝", url_path="recorrida"))
+dia_a_dia += [
     st.Page(tareas.mostrar, title="Tareas y costos", icon="🧰", url_path="tareas"),
-    st.Page(reporte.mostrar, title="Reporte mensual", icon="📄", url_path="reporte"),
-    st.Page(mapa.mostrar, title="Mapa", icon="🗺️", url_path="mapa"),
-    st.Page(clima_pagina.mostrar, title="Clima", icon="⛅", url_path="clima"),
-    st.Page(guias.mostrar, title="Guías de cultivo", icon="📖", url_path="guias"),
     st.Page(sin_senal.mostrar, title="Usar sin señal", icon="📲", url_path="sin-senal"),
 ]
-if usuario["puede_cargar"]:
-    menu.insert(1, st.Page(recorrida.mostrar, title="Cargar recorrida", icon="📝", url_path="recorrida"))
+mirar = [
+    st.Page(en_vivo.mostrar, title="Campo en vivo", icon="📡", url_path="en-vivo"),
+    st.Page(riesgos.mostrar, title="Riesgos por campo", icon="⚠️", url_path="riesgos"),
+    st.Page(alertas.mostrar, title="Alertas de lotes", icon="🚨", url_path="alertas"),
+    st.Page(clima_pagina.mostrar, title="Clima y pronóstico", icon="⛅", url_path="clima"),
+    st.Page(mapa.mostrar, title="Mapa", icon="🗺️", url_path="mapa"),
+]
 if usuario["puede_usar_ia"]:
-    menu.append(st.Page(diagnostico.mostrar, title="Diagnóstico con IA", icon="🤖", url_path="diagnostico"))
-menu.append(st.Page(campos.mostrar, title="Campos y lotes", icon="🌾", url_path="campos"))
+    mirar.append(st.Page(diagnostico.mostrar, title="Diagnóstico con IA", icon="🤖", url_path="diagnostico"))
+administrar = [
+    st.Page(reporte.mostrar, title="Reporte mensual", icon="📄", url_path="reporte"),
+    st.Page(campos.mostrar, title="Campos y lotes", icon="🌾", url_path="campos"),
+]
 if usuario["es_dueno"]:
-    menu.append(st.Page(permisos.mostrar, title="Personas y permisos", icon="🔑", url_path="permisos"))
+    administrar.append(st.Page(permisos.mostrar, title="Personas y permisos", icon="🔑", url_path="permisos"))
+aprender = [
+    st.Page(ayuda.mostrar, title="Cómo usar AgTech", icon="🎓", url_path="como-usar"),
+    st.Page(guias.mostrar, title="Guías de cultivo", icon="📖", url_path="guias"),
+]
 
-st.navigation(menu).run()
+st.navigation({"📅 Día a día": dia_a_dia, "👀 Ver los campos": mirar,
+               "🗂️ Administrar": administrar, "🎓 Aprender": aprender}).run()

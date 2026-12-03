@@ -76,6 +76,44 @@ def pronostico(lat, lon):
     }
 
 
+@st.cache_data(ttl=600, show_spinner="Buscando el clima de ahora...")
+def ahora(lat, lon):
+    """Clima de este momento (se actualiza cada 10 minutos) + agua que pierden las plantas.
+    ET0 = evapotranspiración: los mm de agua que el suelo y las plantas pierden por día
+    (por el sol, el calor y el viento). Si llueve menos que eso, hay que regar la diferencia."""
+    url = "https://api.open-meteo.com/v1/forecast"
+    parametros = {
+        "latitude": lat, "longitude": lon, "timezone": "auto", "past_days": 7, "forecast_days": 1,
+        "current": "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,cloud_cover,"
+                   "wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,is_day",
+        "daily": "et0_fao_evapotranspiration,precipitation_sum,sunshine_duration,uv_index_max",
+        "hourly": "soil_moisture_3_to_9cm,soil_temperature_6cm",
+    }
+    datos = requests.get(url, params=parametros, timeout=20).json()
+    if "current" not in datos:
+        raise RuntimeError(datos.get("reason", "Open-Meteo no respondió"))
+    a, d, h = datos["current"], datos["daily"], datos["hourly"]
+    # el dato de suelo de la última hora que ya pasó
+    i = max(k for k, t in enumerate(h["time"]) if t <= a["time"])
+    return {
+        "hora": a["time"][-5:], "temp": a["temperature_2m"], "sensacion": a["apparent_temperature"],
+        "humedad": a["relative_humidity_2m"], "lluvia": a["precipitation"], "nubes": a["cloud_cover"],
+        "viento": a["wind_speed_10m"], "rafaga": a["wind_gusts_10m"],
+        "direccion": a["wind_direction_10m"], "codigo": a["weather_code"], "es_de_dia": a["is_day"],
+        "suelo_humedad": h["soil_moisture_3_to_9cm"][i], "suelo_temp": h["soil_temperature_6cm"][i],
+        "et0_hoy": d["et0_fao_evapotranspiration"][-1], "uv": d["uv_index_max"][-1],
+        "sol_horas": round((d["sunshine_duration"][-1] or 0) / 3600, 1),
+        "et0_7dias": round(sum(x or 0 for x in d["et0_fao_evapotranspiration"][:-1]), 1),
+        "lluvia_7dias": round(sum(x or 0 for x in d["precipitation_sum"][:-1]), 1),
+    }
+
+
+def rumbo(grados):
+    """De dónde viene el viento, en palabras (Norte, Sudoeste, etc.)."""
+    nombres = ["Norte", "Noreste", "Este", "Sudeste", "Sur", "Sudoeste", "Oeste", "Noroeste"]
+    return nombres[round((grados or 0) / 45) % 8]
+
+
 @st.cache_data(ttl=6 * 3600, show_spinner="Buscando el historial...")
 def historial(lat, lon, desde, hasta):
     """Clima real día por día entre dos fechas (puede ser de años atrás)."""
