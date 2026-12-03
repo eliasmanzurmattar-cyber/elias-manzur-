@@ -1,0 +1,6 @@
+# Cosas que NUNCA se suben a internet
+.streamlit/secrets.toml
+agtech.db
+fotos/
+para-github/
+__pycache__/
