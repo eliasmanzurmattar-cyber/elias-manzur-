@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<!--
+  AgTech SIN SEÑAL
+  -----------------
+  Mini app que se guarda en el celular. Sirve para cargar recorridas y tareas
+  cuando no hay datos: quedan guardadas en el teléfono y se mandan solas
+  cuando vuelve la señal (a una "bandeja de entrada" en Supabase). La app
+  completa las pasa a la base al revisar el nombre y el PIN.
+  El link con tus campos se arma en la app completa › "Usar sin señal".
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AgTech</title>
+<meta name="theme-color" content="#2e6b2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AgTech">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" href="icono-192.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: #f3f7f2; color: #1f2a1f;
+         padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { background: #2e6b2e; color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+  header img { width: 34px; height: 34px; border-radius: 8px; }
+  header h1 { font-size: 20px; margin: 0; flex: 1; }
+  #senal { font-size: 13px; padding: 3px 8px; border-radius: 10px; background: rgba(255,255,255,.2); }
+  main { padding: 14px; max-width: 560px; margin: auto; }
+  .tarjeta { background: #fff; border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .grande { display: block; width: 100%; font-size: 19px; padding: 18px; margin: 10px 0; border: 0; border-radius: 14px;
+            background: #2e6b2e; color: #fff; text-align: center; text-decoration: none; font-weight: 600; }
+  .grande.claro { background: #e3efe0; color: #2e6b2e; }
+  label { display: block; font-weight: 600; margin: 12px 0 5px; }
+  select, input, textarea { width: 100%; font-size: 17px; padding: 11px; border: 1px solid #cdd9cb; border-radius: 10px; background: #fff; }
+  textarea { min-height: 80px; }
+  .estados { display: flex; gap: 6px; }
+  .estados button { flex: 1; font-size: 26px; padding: 8px 0; border: 2px solid #cdd9cb; border-radius: 12px; background: #fff; }
+  .estados button.elegido { border-color: #2e6b2e; background: #e3efe0; }
+  .sintomas label { font-weight: 400; display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 16px; }
+  .sintomas input { width: 24px; height: 24px; }
+  .fotos img { width: 70px; height: 70px; object-fit: cover; border-radius: 8px; margin: 4px; }
+  .aviso { background: #fff8e1; border-left: 4px solid #f0b400; padding: 10px; border-radius: 8px; }
+  .ok { background: #e7f5e4; border-left: 4px solid #2e6b2e; padding: 10px; border-radius: 8px; }
+  .chico { font-size: 13px; color: #666; }
+  .oculto { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icono-180.png" alt="">
+  <h1>AgTech</h1>
+  <span id="senal">…</span>
+</header>
+<main>
+
+  <!-- Pantalla sin configurar -->
+  <section id="sinConfig" class="tarjeta oculto">
+    <h2>Falta un paso</h2>
+    <p>Abrí este link desde la app completa: <b>AgTech › 📲 Usar sin señal › Abrir AgTech sin señal</b>.</p>
+  </section>
+
+  <!-- Pedir el PIN la primera vez -->
+  <section id="pedirPin" class="tarjeta oculto">
+    <h2>Hola, <span class="nombre"></span> 👋</h2>
+    <p>Poné tu PIN una sola vez. Queda guardado en este celular para poder cargar sin señal.</p>
+    <label for="pin">PIN</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+    <button class="grande" id="guardarPin">Listo</button>
+  </section>
+
+  <!-- Inicio -->
+  <section id="inicio" class="oculto">
+    <div class="tarjeta">
+      <p>Hola, <b class="nombre"></b></p>
+      <div id="estadoPendientes"></div>
+      <button class="grande claro" id="subirAhora">🔄 Subir ahora</button>
+    </div>
+    <button class="grande" id="irRecorrida">📝 Nueva recorrida</button>
+    <button class="grande" id="irTarea">🧰 Nueva tarea</button>
+    <a class="grande claro" id="appCompleta" href="#">🌐 Abrir AgTech completa</a>
+    <p class="chico">Lo que cargues sin señal queda guardado acá y se sube solo cuando haya señal y abras este ícono.
+      <a href="#" id="cambiarPin">Cambiar PIN</a></p>
+  </section>
+
+  <!-- Recorrida -->
+  <section id="recorrida" class="tarjeta oculto">
+    <h2>📝 Nueva recorrida</h2>
+    <label>Campo</label><select id="rCampo"></select>
+    <div id="rSinLotes" class="aviso oculto">Este campo todavía no tiene lotes. Pedile al dueño que los cargue en la app completa (Campos y lotes) y después volvé a tocar “Abrir AgTech sin señal”.</div>
+    <div id="rConLotes">
+      <label>Lote</label><select id="rLote"></select>
+      <label>Fecha</label><input id="rFecha" type="date">
+      <label>¿Cómo lo viste?</label>
+      <div class="estados" id="rEstado"></div>
+      <label>¿Viste algún problema?</label>
+      <div class="sintomas" id="rSintomas"></div>
+      <label>Lluvia del pluviómetro (mm)</label><input id="rLluvia" type="number" inputmode="decimal" min="0" value="0">
+      <label>Notas</label><textarea id="rNotas"></textarea>
+      <label>Fotos (hasta 6)</label>
+      <input id="rFotos" type="file" accept="image/*" multiple>
+      <div class="fotos" id="rVista"></div>
+      <button class="grande" id="rGuardar">✅ Guardar recorrida</button>
+    </div>
+    <button class="grande claro volver">← Volver</button>
+  </section>
+
+  <!-- Tarea -->
+  <section id="tarea" class="tarjeta oculto">
+    <h2>🧰 Nueva tarea</h2>
+    <label>Campo</label><select id="tCampo"></select>
+    <label>Lote (opcional)</label><select id="tLote"></select>
+    <label>¿Qué se hizo?</label><select id="tTipo"></select>
+    <label>Fecha</label><input id="tFecha" type="date">
+    <label>Detalle (producto, dosis, horas, kilos...)</label><input id="tDetalle">
+    <label>Costo total en pesos</label><input id="tCosto" type="number" inputmode="decimal" min="0" value="0">
+    <button class="grande" id="tGuardar">💾 Guardar tarea</button>
+    <button class="grande claro volver">← Volver</button>
+  </section>
+
+  <div id="mensaje" class="oculto"></div>
+</main>
+
+<script>
+// Adónde se mandan las cargas cuando hay señal (función de Supabase "recibir").
+const BANDEJA = "https://smuyxyzhcewstnvemjdh.supabase.co/functions/v1/recibir";
+
+const SINTOMAS = {amarillas: "Hojas amarillas", marchitas: "Hojas secas o caídas", manchas: "Manchas en hojas o frutos",
+  bichos: "Bichos o insectos", frutos: "Frutos dañados o caídos", ramas: "Ramas secas", maleza: "Mucha maleza",
+  charcos: "Charcos o agua estancada", granizo: "Daño por granizo o viento"};
+const ESTADOS = {1: "😟", 2: "🙁", 3: "😐", 4: "🙂", 5: "😄"};
+const TAREAS = {riego: "💧 Riego", poda: "✂️ Poda", fumigacion: "🧴 Fumigación", fertilizacion: "🌱 Fertilización",
+  cosecha: "🫒 Cosecha", otro: "🔧 Otro"};
+
+const $ = (id) => document.getElementById(id);
+let conf = null, estadoElegido = 4, fotos = [];
+
+// ---------- Configuración (viene en el link: ?c=...) ----------
+function leerConfig() {
+  const c = new URLSearchParams(location.search).get("c");
+  if (c) {
+    try {
+      const texto = new TextDecoder().decode(Uint8Array.from(atob(c.replace(/-/g, "+").replace(/_/g, "/")), (x) => x.charCodeAt(0)));
+      localStorage.setItem("agtech_conf", texto);
+    } catch (e) { /* link roto: usamos lo guardado */ }
+  }
+  const guardada = localStorage.getItem("agtech_conf");
+  return guardada ? JSON.parse(guardada) : null;
+}
+
+// ---------- Base del celular (IndexedDB) para lo pendiente ----------
+function abrirBase() {
+  return new Promise((ok, mal) => {
+    const pedido = indexedDB.open("agtech", 1);
+    pedido.onupgradeneeded = () => pedido.result.createObjectStore("pendientes", {keyPath: "id", autoIncrement: true});
+    pedido.onsuccess = () => ok(pedido.result);
+    pedido.onerror = () => mal(pedido.error);
+  });
+}
+async function operar(modo, accion) {
+  const base = await abrirBase();
+  return new Promise((ok, mal) => {
+    const tx = base.transaction("pendientes", modo);
+    const r = accion(tx.objectStore("pendientes"));
+    tx.oncomplete = () => ok(r && r.result);
+    tx.onerror = () => mal(tx.error);
+  });
+}
+const guardarPendiente = (dato) => operar("readwrite", (s) => s.add(dato));
+const listarPendientes = () => operar("readonly", (s) => s.getAll());
+const borrarPendiente = (id) => operar("readwrite", (s) => s.delete(id));
+
+// ---------- Subir cuando hay señal ----------
+let subiendo = false;
+async function subir() {
+  if (subiendo || !navigator.onLine) return actualizarEstado();
+  subiendo = true;
+  try {
+    for (const p of await listarPendientes()) {
+      const {id, ...dato} = p;
+      const r = await fetch(BANDEJA, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(dato)});
+      if (!r.ok) break;
+      await borrarPendiente(id);
+    }
+  } catch (e) { /* sin señal de verdad: se intenta más tarde */ }
+  subiendo = false;
+  actualizarEstado();
+}
+async function actualizarEstado() {
+  const n = (await listarPendientes()).length;
+  $("senal").textContent = navigator.onLine ? "📶 con señal" : "📵 sin señal";
+  $("estadoPendientes").innerHTML = n
+    ? `<div class="aviso">📦 <b>${n}</b> carga(s) pendiente(s). Se suben solas cuando haya señal.</div>`
+    : `<div class="ok">✅ Todo subido. No hay nada pendiente.</div>`;
+  $("subirAhora").classList.toggle("oculto", !n);
+}
+
+// ---------- Pantallas ----------
+function mostrar(id) {
+  for (const s of ["sinConfig", "pedirPin", "inicio", "recorrida", "tarea"]) $(s).classList.toggle("oculto", s !== id);
+  window.scrollTo(0, 0);
+}
+function avisar(texto) {
+  $("mensaje").className = "ok"; $("mensaje").textContent = texto;
+  setTimeout(() => $("mensaje").className = "oculto", 4000);
+}
+function llenarCampos(select) {
+  select.innerHTML = conf.campos.map((c) => `<option value="${c.id}">${c.n}</option>`).join("");
+}
+const campoElegido = (select) => conf.campos.find((c) => String(c.id) === select.value);
+const hoy = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+function prepararRecorrida() {
+  llenarCampos($("rCampo"));
+  const alCambiar = () => {
+    const lotes = campoElegido($("rCampo")).l;
+    $("rSinLotes").classList.toggle("oculto", lotes.length > 0);
+    $("rConLotes").classList.toggle("oculto", lotes.length === 0);
+    $("rLote").innerHTML = lotes.map((l) => `<option value="${l.id}">${l.n}</option>`).join("");
+  };
+  $("rCampo").onchange = alCambiar; alCambiar();
+  $("rFecha").value = hoy();
+  $("rEstado").innerHTML = Object.entries(ESTADOS).map(([k, v]) => `<button data-v="${k}">${v}</button>`).join("");
+  const marcar = () => $("rEstado").querySelectorAll("button").forEach((b) => b.classList.toggle("elegido", +b.dataset.v === estadoElegido));
+  $("rEstado").querySelectorAll("button").forEach((b) => b.onclick = () => { estadoElegido = +b.dataset.v; marcar(); });
+  marcar();
+  $("rSintomas").innerHTML = Object.entries(SINTOMAS).map(([k, v]) => `<label><input type="checkbox" value="${k}"> ${v}</label>`).join("");
+  $("rLluvia").value = 0; $("rNotas").value = ""; $("rFotos").value = ""; fotos = []; $("rVista").innerHTML = "";
+}
+
+// Achica cada foto (máx. 1600 px) para que entre en el celular y suba rápido
+function achicar(archivo) {
+  return new Promise((ok) => {
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const lienzo = document.createElement("canvas");
+      lienzo.width = img.width * escala; lienzo.height = img.height * escala;
+      lienzo.getContext("2d").drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      ok(lienzo.toDataURL("image/jpeg", 0.75));
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(archivo);
+  });
+}
+
+function prepararTarea() {
+  llenarCampos($("tCampo"));
+  const alCambiar = () => {
+    $("tLote").innerHTML = `<option value="">Todo el campo</option>` +
+      campoElegido($("tCampo")).l.map((l) => `<option value="${l.id}">${l.n}</option>`).join("");
+  };
+  $("tCampo").onchange = alCambiar; alCambiar();
+  $("tTipo").innerHTML = Object.entries(TAREAS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+  $("tFecha").value = hoy(); $("tDetalle").value = ""; $("tCosto").value = 0;
+}
+
+// ---------- Arranque ----------
+conf = leerConfig();
+document.querySelectorAll(".nombre").forEach((e) => e.textContent = conf ? conf.u : "");
+if (!conf) mostrar("sinConfig");
+else if (!localStorage.getItem("agtech_pin")) mostrar("pedirPin");
+else mostrar("inicio");
+if (conf) $("appCompleta").href = conf.app;
+
+$("guardarPin").onclick = () => {
+  const pin = $("pin").value.trim();
+  if (!pin) return;
+  localStorage.setItem("agtech_pin", pin);
+  mostrar("inicio"); actualizarEstado();
+};
+$("cambiarPin").onclick = (e) => { e.preventDefault(); localStorage.removeItem("agtech_pin"); $("pin").value = ""; mostrar("pedirPin"); };
+$("irRecorrida").onclick = () => { prepararRecorrida(); mostrar("recorrida"); };
+$("irTarea").onclick = () => { prepararTarea(); mostrar("tarea"); };
+document.querySelectorAll(".volver").forEach((b) => b.onclick = () => mostrar("inicio"));
+$("subirAhora").onclick = subir;
+
+$("rFotos").onchange = async () => {
+  for (const f of [...$("rFotos").files].slice(0, 6 - fotos.length)) fotos.push(await achicar(f));
+  $("rVista").innerHTML = fotos.map((f) => `<img src="${f}">`).join("");
+};
+
+$("rGuardar").onclick = async () => {
+  const sintomas = [...$("rSintomas").querySelectorAll("input:checked")].map((x) => x.value);
+  await guardarPendiente({tipo: "recorrida", nombre: conf.u, pin: localStorage.getItem("agtech_pin"),
+    campo_id: +$("rCampo").value, lote_id: +$("rLote").value, fecha: $("rFecha").value, estado: estadoElegido,
+    sintomas, lluvia_mm: +$("rLluvia").value || 0, notas: $("rNotas").value, fotos});
+  mostrar("inicio"); avisar("✅ Recorrida guardada en el celular."); subir();
+};
+$("tGuardar").onclick = async () => {
+  await guardarPendiente({tipo: "tarea", nombre: conf.u, pin: localStorage.getItem("agtech_pin"),
+    campo_id: +$("tCampo").value, lote_id: $("tLote").value ? +$("tLote").value : null, fecha: $("tFecha").value,
+    tipo_tarea: $("tTipo").value, detalle: $("tDetalle").value, costo: +$("tCosto").value || 0});
+  mostrar("inicio"); avisar("✅ Tarea guardada en el celular."); subir();
+};
+
+window.addEventListener("online", subir);
+window.addEventListener("offline", actualizarEstado);
+setInterval(subir, 60000);
+if (conf) subir();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
