@@ -56,6 +56,13 @@ AYUDA = {
                  "En **Satélite** ves la última foto sin nubes y el **verdor** de las plantas (NDVI).",
                  "Activá **Ver cómo cambió el verdor** para ver si el campo mejora o empeora."],
                 "Si una parte del campo se ve más roja que el resto en el verdor, andá a mirar qué pasa ahí."),
+    "medir": ("Sirve para dibujar el borde real de cada campo sobre la foto satelital. La app calcula sola "
+              "las hectáreas y el perímetro, y el satélite pasa a analizar solo lo que está adentro.",
+              ["Elegí el campo.",
+               "Acercá el mapa hasta ver bien el alambrado.",
+               "Tocá cada esquina del campo, una por una, dando la vuelta.",
+               "Mirá las hectáreas y el perímetro abajo del mapa y tocá **💾 Guardar el borde**."],
+              "Si te equivocás, usá **↩️ Borrar el último punto**. Para curvas, poné varios puntos seguidos."),
     "mapa": ("Muestra todos tus campos en un mapa satelital.",
              ["Acercá o alejá con los dedos o la ruedita del mouse.",
               "Tocá un punto para ver el nombre del campo."],
@@ -112,7 +119,8 @@ GLOSARIO = {
     "Campo": "Una finca o propiedad. Puede tener uno o varios lotes.",
     "Lote": "Una parte del campo con un solo cultivo y un manejo parecido.",
     "Hectárea (ha)": "10.000 m², más o menos una manzana de ciudad o una cancha y media de fútbol.",
-    "Recorrida": "Cuando alguien camina el lote y anota cómo lo vio.",
+    "Perímetro": "El largo total del borde del campo (sirve para calcular alambrado o cortinas de árboles).",
+    "Recorrida":"Cuando alguien camina el lote y anota cómo lo vio.",
     "mm de lluvia": "1 mm = 1 litro de agua por metro cuadrado. 10 mm es una lluvia moderada.",
     "Ráfaga": "El golpe de viento más fuerte. Más de 60 km/h ya puede romper cosas.",
     "Humedad (%)": "Cuánta agua hay en el aire. Muy alta favorece hongos; muy baja (Zonda) seca las plantas.",
@@ -161,8 +169,8 @@ def primeros_pasos(usuario):
                          for c in campos)
     pasos = [
         (bool(campos), "Tener tus campos cargados", "Campos y lotes"),
-        (bool(campos) and all(c["hectareas"] for c in campos), "Poner las hectáreas de cada campo",
-         "Campos y lotes"),
+        (bool(campos) and all(c["borde"] for c in campos), "Dibujar el borde de cada campo (mide las hectáreas)",
+         "Medir campos"),
         (hay_lotes, "Dividir los campos en lotes (qué cultivo hay en cada parte)", "Campos y lotes"),
         (hay_recorridas, "Cargar tu primera recorrida", "Cargar recorrida"),
         (hay_tareas, "Anotar tu primera tarea con su costo", "Tareas y costos"),
@@ -204,7 +212,7 @@ def mostrar():
                "riesgos": "⚠️ Riesgos por campo", "en_vivo": "📡 Campo en vivo", "tareas": "🧰 Tareas y costos",
                "reporte": "📄 Reporte mensual", "mapa": "🗺️ Mapa", "clima": "⛅ Clima",
                "guias": "📖 Guías de cultivo", "sin_senal": "📲 Usar sin señal",
-               "diagnostico": "🤖 Diagnóstico con IA", "campos": "🌾 Campos y lotes",
+               "diagnostico": "🤖 Diagnóstico con IA", "campos": "🌾 Campos y lotes", "medir": "📐 Medir campos",
                "permisos": "🔑 Personas y permisos"}
     for clave, nombre in nombres.items():
         para_que, pasos, consejo = AYUDA[clave]

@@ -101,7 +101,13 @@ def mostrar():
     for campo in bd.listar_campos(usuario()):
         lotes = bd.listar_lotes(campo["id"])
         total = sum(l["hectareas"] or 0 for l in lotes)
-        st.subheader(f"{campo['nombre']}  ·  {campo['hectareas'] or 0:g} ha aprox.  ·  {len(lotes)} lotes")
+        medido = bool(campo["borde"])
+        st.subheader(f"{campo['nombre']}  ·  {campo['hectareas'] or 0:.1f} ha"
+                     f"{'' if medido else ' aprox.'}  ·  {len(lotes)} lotes")
+        if medido:
+            st.caption(f"📐 Medido con el borde dibujado · perímetro {(campo['perimetro'] or 0) / 1000:.2f} km")
+        else:
+            st.caption("📐 Todavía sin borde: dibujalo en **Medir campos** para tener las hectáreas exactas.")
         if lotes:
             st.caption(f"Los lotes suman {total:g} ha.")
         elif puede_editar:

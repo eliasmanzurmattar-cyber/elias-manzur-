@@ -1,5 +1,7 @@
 """Página: un campo EN VIVO — el clima de este momento y lo que ve el satélite."""
 
+import json
+
 import folium
 import pandas as pd
 import streamlit as st
@@ -93,7 +95,7 @@ def seccion_clima(campo):
               help="Las raíces arrancan a trabajar con el suelo arriba de unos 10-12 °C.")
 
 
-def mapa_satelite(campo, pasada, caja, opacidad):
+def mapa_satelite(campo, pasada, zona, opacidad):
     """Mapa con la foto satelital de alta resolución y, encima, el verdor (NDVI) del día elegido."""
     m = folium.Map(location=[campo["lat"], campo["lon"]], zoom_start=15, max_zoom=19, tiles=None)
     folium.TileLayer(
@@ -103,9 +105,11 @@ def mapa_satelite(campo, pasada, caja, opacidad):
         folium.TileLayer(tiles=satelite.url_capa_ndvi(pasada["id"]), attr="Sentinel-2 / Planetary Computer",
                          name=f"Verdor del {pasada['fecha']}", opacity=opacidad, max_native_zoom=15,
                          max_zoom=19, overlay=True).add_to(m)
-    o, s, e, n = caja
-    folium.Rectangle([[s, o], [n, e]], color="#ffffff", weight=2, fill=False,
-                     tooltip="Zona aproximada del campo").add_to(m)
+    (o, s, e, n), geometria, es_real = zona
+    contorno = [[lat, lon] for lon, lat in geometria["coordinates"][0]]
+    folium.Polygon(contorno, color="#ffffff", weight=3, dash_array="6 6", fill=False,
+                   tooltip="Borde del campo" if es_real else "Zona aproximada (dibujá el borde en Medir campos)"
+                   ).add_to(m)
     folium.CircleMarker([campo["lat"], campo["lon"]], radius=6, color="#ffffff", fill=True,
                         fill_color="#2563eb", fill_opacity=1, tooltip=campo["nombre"]).add_to(m)
     folium.LayerControl().add_to(m)
@@ -129,7 +133,8 @@ def seccion_satelite(campo):
             "- **Para qué sirve:** si una zona del campo está más roja que el resto, puede tener falta de "
             "riego, goteros tapados, plagas o plantas que faltan. Andá a mirar esa parte.\n"
             "- Solo usamos días **sin nubes**, por eso el último puede tener unos días.\n"
-            "- El recuadro blanco es la zona **aproximada** del campo (armada con su punto y sus hectáreas).")
+            "- La línea blanca de puntos es el **borde del campo**. Si todavía no lo dibujaste, es un cuadrado "
+            "aproximado: dibujalo en el menú **📐 Medir campos** y el análisis va a ser exacto.")
 
     try:
         lista = satelite.pasadas(campo["lat"], campo["lon"], campo["hectareas"])
@@ -138,7 +143,11 @@ def seccion_satelite(campo):
         st.caption(f"Detalle técnico: {error}")
         lista = []
 
-    caja = satelite.recuadro(campo["lat"], campo["lon"], campo["hectareas"])
+    zona = satelite.zona_del_campo(campo)
+    geo_texto = json.dumps(zona[1])
+    if not zona[2]:
+        st.warning("📐 Este campo todavía no tiene el borde dibujado: el verdor se calcula en un cuadrado "
+                   "aproximado. Dibujalo en el menú **Medir campos** para que sea exacto.")
     pasada = None
     if lista:
         c1, c2 = st.columns([2, 1])
@@ -152,18 +161,19 @@ def seccion_satelite(campo):
         st.info("No hay días sin nubes en los últimos 4 meses: se muestra solo la foto.")
     st.caption("Tocá ➕ / ➖ o usá dos dedos para acercar. El ícono de capas (arriba a la derecha) "
                "prende o apaga el verdor.")
-    mapa_satelite(campo, pasada, caja, opacidad)
+    mapa_satelite(campo, pasada, zona, opacidad)
     st.caption("🟥 suelo pelado · 🟧 poca planta · 🟨 media · 🟩 plantas activas · 🌳 muy denso")
 
     if not pasada:
         return
     try:
-        valor = satelite.ndvi_promedio(pasada["id"], caja)
+        valor = satelite.ndvi_promedio(pasada["id"], geo_texto)
     except Exception:
         return
     color, frase = satelite.que_significa(valor)
-    st.metric("Verdor promedio del recuadro (NDVI)", f"{valor:.2f}",
-              help="Promedio de todo el recuadro, incluyendo caminos y suelo entre filas. Va de 0 a 1.")
+    st.metric("Verdor promedio del campo (NDVI)", f"{valor:.2f}",
+              help="Promedio de todo lo que está adentro del borde, incluyendo caminos y suelo entre filas. "
+                   "Va de 0 a 1.")
     st.markdown(f"{color} {frase}")
 
     # Cómo cambió el verdor en las últimas pasadas
@@ -173,7 +183,7 @@ def seccion_satelite(campo):
         ultimas = lista[:12]
         for n, p in enumerate(ultimas):
             try:
-                filas.append({"fecha": p["fecha"], "NDVI": round(satelite.ndvi_promedio(p["id"], caja), 3)})
+                filas.append({"fecha": p["fecha"], "NDVI": round(satelite.ndvi_promedio(p["id"], geo_texto), 3)})
             except Exception:
                 pass
             barra.progress((n + 1) / len(ultimas), text="Calculando...")
