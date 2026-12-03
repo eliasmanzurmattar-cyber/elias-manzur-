@@ -1,0 +1,14 @@
+{
+  "name": "AgTech",
+  "short_name": "AgTech",
+  "description": "Recorridas y tareas del campo, también sin señal",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2e6b2e",
+  "theme_color": "#2e6b2e",
+  "lang": "es",
+  "icons": [
+    {"src": "icono-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icono-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
