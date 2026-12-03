@@ -13,9 +13,43 @@ Este archivo:
   3. arma el menú de la izquierda según los permisos de cada persona.
 """
 
+import importlib
+import os
+import sys
+
 import streamlit as st
 
-import base_datos as bd
+
+# Cuando se sube código nuevo a GitHub, Streamlit vuelve a leer app.py, pero a veces
+# sigue usando la versión VIEJA de los otros archivos (clima.py, satelite.py, etc.).
+# Esto se fija qué archivos cambiaron y los vuelve a cargar.
+@st.cache_resource
+def _fechas_de_archivos():
+    return {}  # nombre del módulo -> fecha de modificación (se guarda mientras el servidor esté prendido)
+
+
+def _recargar_si_cambiaron():
+    fechas = _fechas_de_archivos()
+    nombres = [n for n in list(sys.modules) if n in ("base_datos", "cultivos", "clima", "satelite", "ia")
+               or n.startswith("paginas.")]
+    nombres.sort(key=lambda n: n.startswith("paginas."))  # primero los de base, después las páginas
+    cambio_algo = False
+    for nombre in nombres:
+        archivo = getattr(sys.modules[nombre], "__file__", None)
+        if not archivo or not os.path.exists(archivo):
+            continue
+        fecha = os.path.getmtime(archivo)
+        # Si cambió este archivo (o uno anterior), lo recargamos; las páginas se recargan
+        # todas juntas para que ninguna se quede con pedazos viejos de otra.
+        if (nombre in fechas and fechas[nombre] != fecha) or (cambio_algo and nombre.startswith("paginas.")):
+            importlib.reload(sys.modules[nombre])
+            cambio_algo = True
+        fechas[nombre] = fecha
+
+
+_recargar_si_cambiaron()
+
+import base_datos as bd  # noqa: E402
 from paginas import (alertas, ayuda, campos, clima_pagina, diagnostico, en_vivo, guias, inicio, medir,
                      mapa, permisos, recorrida, reporte, riesgos, sin_senal, tareas)
 
