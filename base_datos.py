@@ -152,7 +152,8 @@ CREATE TABLE IF NOT EXISTS campos (
     nombre TEXT NOT NULL,
     lat REAL,
     lon REAL,
-    notas TEXT DEFAULT ''
+    notas TEXT DEFAULT '',
+    hectareas REAL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS lotes (
     id ID_AUTO,
@@ -190,8 +191,37 @@ CREATE TABLE IF NOT EXISTS permisos_campo (
     usuario_id INTEGER REFERENCES usuarios(id) ON DELETE CASCADE,
     campo_id INTEGER REFERENCES campos(id) ON DELETE CASCADE,
     PRIMARY KEY (usuario_id, campo_id)
+);
+CREATE TABLE IF NOT EXISTS tareas (
+    id ID_AUTO,
+    campo_id INTEGER NOT NULL REFERENCES campos(id) ON DELETE CASCADE,
+    lote_id INTEGER REFERENCES lotes(id) ON DELETE SET NULL,
+    fecha TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    detalle TEXT DEFAULT '',
+    costo REAL DEFAULT 0,
+    usuario TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS pendientes (
+    id ID_AUTO,
+    creado TEXT DEFAULT '',
+    datos TEXT NOT NULL
 )
 """
+
+# Tipos de tarea para el registro de trabajos
+TIPOS_TAREA = {"riego": "💧 Riego", "poda": "✂️ Poda", "fumigacion": "🧴 Fumigación",
+               "fertilizacion": "🌱 Fertilización", "cosecha": "🫒 Cosecha", "otro": "🔧 Otro"}
+
+# En la nube, ninguna tabla se puede leer "desde afuera": solo la app (que entra
+# como dueña de la base). La única excepción la maneja la función de Supabase
+# que recibe las recorridas cargadas sin señal.
+_SEGURIDAD_NUBE = [
+    "ALTER TABLE campos ADD COLUMN IF NOT EXISTS hectareas DOUBLE PRECISION DEFAULT 0",
+] + [f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY" for t in
+     ("usuarios", "campos", "lotes", "recorridas", "fotos", "diagnosticos", "permisos_campo", "tareas", "pendientes")] + [
+    "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated",
+]
 
 
 @st.cache_resource(show_spinner=False)
@@ -205,7 +235,10 @@ def crear_tablas():
             sql = TABLAS.replace("ID_AUTO", "INTEGER PRIMARY KEY").replace("BINARIO", "BLOB")
         for orden in sql.split(";"):
             bd.ejecutar(orden)
-        if not bd.url:
+        if bd.url:
+            for orden in _SEGURIDAD_NUBE:
+                bd.ejecutar(orden)
+        else:
             _actualizar_base_vieja(bd)
 
 
@@ -214,6 +247,8 @@ def _actualizar_base_vieja(bd):
     def columnas(tabla):
         return [c[1] for c in bd.ejecutar(f"PRAGMA table_info({tabla})").fetchall()]
 
+    if "hectareas" not in columnas("campos"):
+        bd.ejecutar("ALTER TABLE campos ADD COLUMN hectareas REAL DEFAULT 0")
     if "intentos" not in columnas("usuarios"):
         bd.ejecutar("ALTER TABLE usuarios ADD COLUMN intentos INTEGER DEFAULT 0")
         bd.ejecutar("ALTER TABLE usuarios ADD COLUMN bloqueado_hasta TEXT DEFAULT ''")
@@ -326,14 +361,14 @@ def listar_campos(usuario=None):
     return filas
 
 
-def guardar_campo(nombre, lat, lon, notas, campo_id=None):
+def guardar_campo(nombre, lat, lon, notas, campo_id=None, hectareas=0):
     with BD() as bd:
         if campo_id:
-            bd.ejecutar("UPDATE campos SET nombre=?, lat=?, lon=?, notas=? WHERE id=?",
-                        (nombre, lat, lon, notas, campo_id))
+            bd.ejecutar("UPDATE campos SET nombre=?, lat=?, lon=?, notas=?, hectareas=? WHERE id=?",
+                        (nombre, lat, lon, notas, hectareas, campo_id))
         else:
-            bd.ejecutar("INSERT INTO campos (nombre, lat, lon, notas) VALUES (?, ?, ?, ?)",
-                        (nombre, lat, lon, notas))
+            bd.ejecutar("INSERT INTO campos (nombre, lat, lon, notas, hectareas) VALUES (?, ?, ?, ?, ?)",
+                        (nombre, lat, lon, notas, hectareas))
 
 
 def borrar_campo(campo_id):
@@ -419,3 +454,94 @@ def guardar_diagnostico(lote_id, texto):
 def listar_diagnosticos(lote_id):
     with BD() as bd:
         return bd.filas("SELECT * FROM diagnosticos WHERE lote_id=? ORDER BY id DESC", (lote_id,))
+
+
+# ------------------------------------------------------------------
+# Tareas (riego, poda, fumigación, cosecha...) con su costo
+# ------------------------------------------------------------------
+def guardar_tarea(campo_id, lote_id, fecha, tipo, detalle, costo, usuario):
+    with BD() as bd:
+        bd.ejecutar("""INSERT INTO tareas (campo_id, lote_id, fecha, tipo, detalle, costo, usuario)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (campo_id, lote_id, fecha, tipo, detalle, costo or 0, usuario))
+
+
+def listar_tareas(campo_id, desde=None, hasta=None):
+    """Tareas de un campo (con el nombre del lote si tiene), de la más nueva a la más vieja."""
+    sql = """SELECT t.*, l.nombre AS lote FROM tareas t LEFT JOIN lotes l ON l.id = t.lote_id
+             WHERE t.campo_id = ?"""
+    parametros = [campo_id]
+    if desde:
+        sql += " AND t.fecha >= ?"
+        parametros.append(desde)
+    if hasta:
+        sql += " AND t.fecha <= ?"
+        parametros.append(hasta)
+    with BD() as bd:
+        return bd.filas(sql + " ORDER BY t.fecha DESC, t.id DESC", parametros)
+
+
+def borrar_tarea(tarea_id):
+    with BD() as bd:
+        bd.ejecutar("DELETE FROM tareas WHERE id = ?", (tarea_id,))
+
+
+def recorridas_del_campo(campo_id, desde, hasta):
+    """Recorridas de todos los lotes de un campo entre dos fechas (sin fotos)."""
+    with BD() as bd:
+        filas = bd.filas("""SELECT r.*, l.nombre AS lote FROM recorridas r JOIN lotes l ON l.id = r.lote_id
+                            WHERE l.campo_id = ? AND r.fecha >= ? AND r.fecha <= ?
+                            ORDER BY r.fecha, r.id""", (campo_id, desde, hasta))
+    for f in filas:
+        f["sintomas"] = [s for s in (f["sintomas"] or "").split(",") if s]
+    return filas
+
+
+# ------------------------------------------------------------------
+# Lo que se cargó SIN SEÑAL en el celular
+# ------------------------------------------------------------------
+# El celular guarda la recorrida o la tarea y, cuando vuelve la señal, la manda
+# a una "bandeja de entrada" (tabla pendientes). Cada vez que alguien abre la
+# app, se revisa la bandeja: si el nombre y el PIN están bien, se guarda.
+def _pin_correcto(u, pin):
+    return _hash_pin(str(pin), u["pin_sal"]) == u["pin_hash"]
+
+
+def procesar_pendientes():
+    """Pasa lo cargado sin señal a la base. Devuelve cuántas cosas se guardaron."""
+    import base64
+    import json
+
+    if not url_nube():
+        return 0
+    with BD() as bd:
+        pendientes = bd.filas("SELECT id, datos FROM pendientes ORDER BY id LIMIT 30")
+    guardadas = 0
+    for p in pendientes:
+        try:
+            d = json.loads(p["datos"])
+            with BD() as bd:
+                u = bd.fila("SELECT * FROM usuarios WHERE LOWER(nombre) = LOWER(?)", (str(d.get("nombre", "")).strip(),))
+            campos_ok = {c["id"] for c in listar_campos(u)} if u else set()
+            campo_id = int(d.get("campo_id") or 0)
+            if u and _pin_correcto(u, d.get("pin", "")) and u["puede_cargar"] and campo_id in campos_ok:
+                lote_id = int(d["lote_id"]) if d.get("lote_id") else None
+                if lote_id and lote_id not in {l["id"] for l in listar_lotes(campo_id)}:
+                    lote_id = None  # ese lote no es de ese campo
+                if d.get("tipo") == "recorrida" and lote_id:
+                    fotos = [base64.b64decode(f.split(",")[-1]) for f in d.get("fotos", [])[:6]]
+                    guardar_recorrida(lote_id, d["fecha"], u["nombre"], int(d.get("estado") or 3),
+                                      [s for s in d.get("sintomas", []) if isinstance(s, str)],
+                                      float(d.get("lluvia_mm") or 0) or None,
+                                      (d.get("notas") or "") + "  (cargada sin señal)", fotos=fotos)
+                    guardadas += 1
+                elif d.get("tipo") == "tarea" and d.get("tipo_tarea") in TIPOS_TAREA:
+                    guardar_tarea(campo_id, lote_id, d["fecha"], d["tipo_tarea"],
+                                  (d.get("detalle") or "") + "  (cargada sin señal)",
+                                  float(d.get("costo") or 0), u["nombre"])
+                    guardadas += 1
+        except Exception:
+            pass  # si algo vino mal, se descarta para no trabar la bandeja
+        with BD() as bd:
+            bd.ejecutar("DELETE FROM pendientes WHERE id = ?", (p["id"],))
+    return guardadas
