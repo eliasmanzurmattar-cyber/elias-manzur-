@@ -16,8 +16,8 @@ Este archivo:
 import streamlit as st
 
 import base_datos as bd
-from paginas import (alertas, campos, clima_pagina, diagnostico, guias,
-                     inicio, mapa, permisos, recorrida)
+from paginas import (alertas, campos, clima_pagina, diagnostico, guias, inicio, mapa,
+                     permisos, recorrida, reporte, riesgos, sin_senal, tareas)
 
 st.set_page_config(page_title="AgTech", page_icon="🌱", layout="wide")
 bd.crear_tablas()
@@ -70,6 +70,19 @@ if usuario is None:
 # Guardamos el usuario para que lo usen las páginas.
 st.session_state["usuario"] = usuario
 
+# Si alguien cargó cosas SIN SEÑAL y ya se subieron, las pasamos a la base.
+# (lo revisamos como mucho una vez por minuto, para no hacer lenta la app)
+import time  # noqa: E402
+
+if time.time() - st.session_state.get("revisado_pendientes", 0) > 60:
+    st.session_state["revisado_pendientes"] = time.time()
+    try:
+        nuevas = bd.procesar_pendientes()
+        if nuevas:
+            st.toast(f"📲 Llegaron {nuevas} carga(s) hechas sin señal.")
+    except Exception:
+        pass
+
 with st.sidebar:
     st.write(f"👤 **{usuario['nombre']}**" + (" (dueño)" if usuario["es_dueno"] else ""))
     if st.button("Salir"):
@@ -80,9 +93,13 @@ with st.sidebar:
 menu = [
     st.Page(inicio.mostrar, title="Inicio", icon="🏠", url_path="inicio", default=True),
     st.Page(alertas.mostrar, title="Alertas", icon="🚨", url_path="alertas"),
+    st.Page(riesgos.mostrar, title="Riesgos por campo", icon="⚠️", url_path="riesgos"),
+    st.Page(tareas.mostrar, title="Tareas y costos", icon="🧰", url_path="tareas"),
+    st.Page(reporte.mostrar, title="Reporte mensual", icon="📄", url_path="reporte"),
     st.Page(mapa.mostrar, title="Mapa", icon="🗺️", url_path="mapa"),
     st.Page(clima_pagina.mostrar, title="Clima", icon="⛅", url_path="clima"),
     st.Page(guias.mostrar, title="Guías de cultivo", icon="📖", url_path="guias"),
+    st.Page(sin_senal.mostrar, title="Usar sin señal", icon="📲", url_path="sin-senal"),
 ]
 if usuario["puede_cargar"]:
     menu.insert(1, st.Page(recorrida.mostrar, title="Cargar recorrida", icon="📝", url_path="recorrida"))
