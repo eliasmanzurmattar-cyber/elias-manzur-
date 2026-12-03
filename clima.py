@@ -37,6 +37,35 @@ def describir(codigo):
     return CODIGOS.get(codigo, "🌡️ —")
 
 
+# Open-Meteo es gratis pero, si muchas apps le piden datos desde el mismo servidor
+# (como pasa en Streamlit Cloud), a veces contesta "demasiados pedidos".
+# Para que la app no se quede sin clima:
+#   1. se intenta 3 veces, esperando un poquito entre cada intento;
+#   2. si igual falla, se usa el último dato bueno que se guardó (si hay).
+_ULTIMO_BUENO = {}
+
+
+def pedir(url, parametros, timeout=20):
+    """Le pide datos a Open-Meteo y devuelve el JSON (o el último que anduvo)."""
+    import time
+    clave = url + str(sorted(parametros.items()))
+    error = "Open-Meteo no respondió"
+    for intento in range(3):
+        try:
+            r = requests.get(url, params=parametros, timeout=timeout)
+            datos = r.json()
+            if r.status_code == 200 and not datos.get("error"):
+                _ULTIMO_BUENO[clave] = datos
+                return datos
+            error = datos.get("reason", f"error {r.status_code}")
+        except Exception as e:  # sin internet, tardó mucho, etc.
+            error = str(e)
+        time.sleep(1 + intento * 2)
+    if clave in _ULTIMO_BUENO:
+        return _ULTIMO_BUENO[clave]
+    raise RuntimeError(error)
+
+
 # @st.cache_data guarda la respuesta 1 hora, así no le pedimos lo mismo
 # a Open-Meteo cada vez que tocás un botón.
 @st.cache_data(ttl=3600, show_spinner="Buscando el clima...")
@@ -50,7 +79,7 @@ def pronostico(lat, lon):
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,"
                  "precipitation_probability_max,wind_gusts_10m_max",
     }
-    datos = requests.get(url, params=parametros, timeout=20).json()
+    datos = pedir(url, parametros)
     if "daily" not in datos:
         raise RuntimeError(datos.get("reason", "Open-Meteo no respondió"))
 
@@ -89,9 +118,12 @@ def ahora(lat, lon):
         "daily": "et0_fao_evapotranspiration,precipitation_sum,sunshine_duration,uv_index_max",
         "hourly": "soil_moisture_3_to_9cm,soil_temperature_6cm",
     }
-    datos = requests.get(url, params=parametros, timeout=20).json()
-    if "current" not in datos:
-        raise RuntimeError(datos.get("reason", "Open-Meteo no respondió"))
+    try:
+        datos = pedir(url, parametros)
+        if "current" not in datos:
+            raise RuntimeError(datos.get("reason", "Open-Meteo no respondió"))
+    except Exception:
+        return ahora_respaldo(lat, lon)  # si Open-Meteo no anda, usamos el servicio de Noruega
     a, d, h = datos["current"], datos["daily"], datos["hourly"]
     # el dato de suelo de la última hora que ya pasó
     i = max(k for k, t in enumerate(h["time"]) if t <= a["time"])
@@ -105,6 +137,39 @@ def ahora(lat, lon):
         "sol_horas": round((d["sunshine_duration"][-1] or 0) / 3600, 1),
         "et0_7dias": round(sum(x or 0 for x in d["et0_fao_evapotranspiration"][:-1]), 1),
         "lluvia_7dias": round(sum(x or 0 for x in d["precipitation_sum"][:-1]), 1),
+        "fuente": "Open-Meteo",
+    }
+
+
+# Íconos del servicio noruego convertidos a los códigos de Open-Meteo (para usar describir()).
+_SIMBOLOS = {"clearsky": 0, "fair": 1, "partlycloudy": 2, "cloudy": 3, "fog": 45, "lightrain": 61,
+             "rain": 63, "heavyrain": 65, "lightrainshowers": 80, "rainshowers": 81,
+             "heavyrainshowers": 82, "sleet": 66, "snow": 73, "heavysnow": 75, "lightsnow": 71}
+
+
+def ahora_respaldo(lat, lon):
+    """Clima de ahora desde MET Norway (servicio meteorológico de Noruega, gratis y sin clave).
+    Da menos datos que Open-Meteo: lo que no tiene queda en None y la página lo muestra como '—'."""
+    from datetime import datetime, timedelta as dt
+    r = requests.get("https://api.met.no/weatherapi/locationforecast/2.0/compact",
+                     params={"lat": round(lat, 4), "lon": round(lon, 4)},
+                     headers={"User-Agent": "AgTech-campo/1.0"}, timeout=20)
+    r.raise_for_status()
+    p = r.json()["properties"]["timeseries"][0]
+    x = p["data"]["instant"]["details"]
+    sig = p["data"].get("next_1_hours", {})
+    simbolo = sig.get("summary", {}).get("symbol_code", "").split("_")[0]
+    hora_utc = datetime.fromisoformat(p["time"].replace("Z", "+00:00"))
+    return {
+        "hora": (hora_utc - dt(hours=3)).strftime("%H:%M"),  # hora de Argentina (UTC-3)
+        "temp": x.get("air_temperature"), "sensacion": None,
+        "humedad": x.get("relative_humidity"), "lluvia": sig.get("details", {}).get("precipitation_amount", 0),
+        "nubes": x.get("cloud_area_fraction"),
+        "viento": round(x.get("wind_speed", 0) * 3.6, 1),  # viene en metros por segundo
+        "rafaga": round(x["wind_speed_of_gust"] * 3.6, 1) if "wind_speed_of_gust" in x else None,
+        "direccion": x.get("wind_from_direction"), "codigo": _SIMBOLOS.get(simbolo), "es_de_dia": None,
+        "suelo_humedad": None, "suelo_temp": None, "et0_hoy": None, "uv": None, "sol_horas": None,
+        "et0_7dias": None, "lluvia_7dias": None, "fuente": "MET Norway (respaldo)",
     }
 
 
@@ -123,7 +188,7 @@ def historial(lat, lon, desde, hasta):
         "start_date": desde.isoformat(), "end_date": hasta.isoformat(),
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
     }
-    datos = requests.get(url, params=parametros, timeout=30).json()
+    datos = pedir(url, parametros, timeout=30)
     if "daily" not in datos:
         raise RuntimeError(datos.get("reason", "Open-Meteo no respondió"))
     d = datos["daily"]
@@ -278,7 +343,7 @@ def clima_horario(lat, lon):
         "latitude": lat, "longitude": lon, "timezone": "auto", "past_days": 3, "forecast_days": 7,
         "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_gusts_10m,weather_code",
     }
-    datos = requests.get(url, params=parametros, timeout=20).json()
+    datos = pedir(url, parametros)
     if "hourly" not in datos:
         raise RuntimeError(datos.get("reason", "Open-Meteo no respondió"))
     h = datos["hourly"]

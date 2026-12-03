@@ -72,6 +72,13 @@ def imagen(item_id, caja, tipo="color"):
     return r.content
 
 
+def url_capa_ndvi(item_id):
+    """Dirección de los 'mosaicos' del verdor, para ponerlos encima del mapa (como Google Maps)."""
+    return (f"{DATOS}/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}@1x.png?collection=sentinel-2-l2a"
+            f"&item={item_id}&expression=%28B08-B04%29%2F%28B08%2BB04%29&asset_as_band=true"
+            f"&rescale=-0.1,0.9&colormap_name=rdylgn")
+
+
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
 def ndvi_promedio(item_id, caja):
     """NDVI promedio del recuadro en una pasada (un número entre -1 y 1)."""
