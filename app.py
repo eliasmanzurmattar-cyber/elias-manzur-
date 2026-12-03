@@ -1,0 +1,95 @@
+"""
+app.py  —  PUNTO DE ENTRADA DE LA APP
+-------------------------------------
+Para abrir la app, en la terminal escribí:
+
+    py -m streamlit run app.py
+
+(o hacé doble clic en iniciar.bat)
+
+Este archivo:
+  1. crea la base de datos si no existe,
+  2. pide entrar con nombre y PIN,
+  3. arma el menú de la izquierda según los permisos de cada persona.
+"""
+
+import streamlit as st
+
+import base_datos as bd
+from paginas import (alertas, campos, clima_pagina, diagnostico, guias,
+                     inicio, mapa, permisos, recorrida)
+
+st.set_page_config(page_title="AgTech", page_icon="🌱", layout="wide")
+bd.crear_tablas()
+
+
+def pantalla_primer_uso():
+    """La primera vez no hay nadie: creamos al dueño."""
+    st.title("🌱 Bienvenido a AgTech")
+    st.write("Es la primera vez que abrís la app. Creá tu usuario de **dueño**: "
+             "vas a ser la única persona que decide qué puede hacer cada uno.")
+    with st.form("primer_uso"):
+        nombre = st.text_input("Tu nombre")
+        pin = st.text_input("Elegí un PIN (4 a 8 números)", type="password")
+        if st.form_submit_button("Crear y entrar", type="primary"):
+            if not nombre.strip() or not pin.isdigit() or not 4 <= len(pin) <= 8:
+                st.error("Poné un nombre y un PIN de 4 a 8 números.")
+            else:
+                bd.crear_usuario(nombre, pin, es_dueno=True)
+                usuario, _ = bd.verificar_pin(nombre, pin)
+                st.session_state["usuario_id"] = usuario["id"]
+                st.rerun()
+
+
+def pantalla_entrar():
+    st.title("🌱 AgTech")
+    with st.form("entrar"):
+        # Se escribe el nombre (no se muestra la lista, así desde internet
+        # nadie ve quiénes trabajan con vos).
+        nombre = st.text_input("Tu nombre")
+        pin = st.text_input("PIN", type="password")
+        if st.form_submit_button("Entrar", type="primary"):
+            usuario, mensaje = bd.verificar_pin(nombre, pin)
+            if usuario:
+                st.session_state["usuario_id"] = usuario["id"]
+                st.rerun()
+            else:
+                st.error(mensaje)
+
+
+# ---------------------------- inicio de la app ----------------------------
+if not bd.hay_usuarios():
+    pantalla_primer_uso()
+    st.stop()
+
+usuario = bd.traer_usuario(st.session_state.get("usuario_id"))
+if usuario is None:
+    pantalla_entrar()
+    st.stop()
+
+# Guardamos el usuario para que lo usen las páginas.
+st.session_state["usuario"] = usuario
+
+with st.sidebar:
+    st.write(f"👤 **{usuario['nombre']}**" + (" (dueño)" if usuario["es_dueno"] else ""))
+    if st.button("Salir"):
+        st.session_state.clear()
+        st.rerun()
+
+# Armamos el menú. Cada página es una función mostrar() de la carpeta paginas/.
+menu = [
+    st.Page(inicio.mostrar, title="Inicio", icon="🏠", url_path="inicio", default=True),
+    st.Page(alertas.mostrar, title="Alertas", icon="🚨", url_path="alertas"),
+    st.Page(mapa.mostrar, title="Mapa", icon="🗺️", url_path="mapa"),
+    st.Page(clima_pagina.mostrar, title="Clima", icon="⛅", url_path="clima"),
+    st.Page(guias.mostrar, title="Guías de cultivo", icon="📖", url_path="guias"),
+]
+if usuario["puede_cargar"]:
+    menu.insert(1, st.Page(recorrida.mostrar, title="Cargar recorrida", icon="📝", url_path="recorrida"))
+if usuario["puede_usar_ia"]:
+    menu.append(st.Page(diagnostico.mostrar, title="Diagnóstico con IA", icon="🤖", url_path="diagnostico"))
+menu.append(st.Page(campos.mostrar, title="Campos y lotes", icon="🌾", url_path="campos"))
+if usuario["es_dueno"]:
+    menu.append(st.Page(permisos.mostrar, title="Personas y permisos", icon="🔑", url_path="permisos"))
+
+st.navigation(menu).run()
