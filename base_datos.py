@@ -153,7 +153,9 @@ CREATE TABLE IF NOT EXISTS campos (
     lat REAL,
     lon REAL,
     notas TEXT DEFAULT '',
-    hectareas REAL DEFAULT 0
+    hectareas REAL DEFAULT 0,
+    borde TEXT DEFAULT '',      -- el contorno dibujado en el mapa (GeoJSON)
+    perimetro REAL DEFAULT 0    -- en metros
 );
 CREATE TABLE IF NOT EXISTS lotes (
     id ID_AUTO,
@@ -218,6 +220,8 @@ TIPOS_TAREA = {"riego": "💧 Riego", "poda": "✂️ Poda", "fumigacion": "🧴
 # que recibe las recorridas cargadas sin señal.
 _SEGURIDAD_NUBE = [
     "ALTER TABLE campos ADD COLUMN IF NOT EXISTS hectareas DOUBLE PRECISION DEFAULT 0",
+    "ALTER TABLE campos ADD COLUMN IF NOT EXISTS borde TEXT DEFAULT ''",
+    "ALTER TABLE campos ADD COLUMN IF NOT EXISTS perimetro DOUBLE PRECISION DEFAULT 0",
 ] + [f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY" for t in
      ("usuarios", "campos", "lotes", "recorridas", "fotos", "diagnosticos", "permisos_campo", "tareas", "pendientes")] + [
     "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated",
@@ -249,6 +253,9 @@ def _actualizar_base_vieja(bd):
 
     if "hectareas" not in columnas("campos"):
         bd.ejecutar("ALTER TABLE campos ADD COLUMN hectareas REAL DEFAULT 0")
+    if "borde" not in columnas("campos"):
+        bd.ejecutar("ALTER TABLE campos ADD COLUMN borde TEXT DEFAULT ''")
+        bd.ejecutar("ALTER TABLE campos ADD COLUMN perimetro REAL DEFAULT 0")
     if "intentos" not in columnas("usuarios"):
         bd.ejecutar("ALTER TABLE usuarios ADD COLUMN intentos INTEGER DEFAULT 0")
         bd.ejecutar("ALTER TABLE usuarios ADD COLUMN bloqueado_hasta TEXT DEFAULT ''")
@@ -381,6 +388,13 @@ def listar_lotes(campo_id=None):
         if campo_id:
             return bd.filas("SELECT * FROM lotes WHERE campo_id=? ORDER BY nombre", (campo_id,))
         return bd.filas("SELECT * FROM lotes ORDER BY nombre")
+
+
+def guardar_borde(campo_id, borde, hectareas, perimetro):
+    """Guarda el contorno dibujado del campo (o lo borra si borde es '') con sus hectáreas y perímetro."""
+    with BD() as bd:
+        bd.ejecutar("UPDATE campos SET borde=?, hectareas=?, perimetro=? WHERE id=?",
+                    (borde, hectareas, perimetro, campo_id))
 
 
 def guardar_lote(campo_id, nombre, cultivo, variedad, hectareas, riego, lote_id=None):

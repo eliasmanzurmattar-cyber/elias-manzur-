@@ -14,6 +14,7 @@ Las hojas sanas reflejan mucho infrarrojo (que el ojo no ve) y absorben
 el rojo, así que el NDVI sube cuando hay plantas vigorosas.
 """
 
+import json
 import math
 from datetime import date, timedelta
 
@@ -23,6 +24,48 @@ import streamlit as st
 STAC = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
 DATOS = "https://planetarycomputer.microsoft.com/api/data/v1/item"
 NDVI = "(B08-B04)/(B08+B04)"  # B08 = infrarrojo cercano, B04 = rojo
+
+
+def medir(puntos):
+    """Hectáreas y perímetro (en metros) de un borde dibujado.
+    `puntos` es una lista de (lat, lon). Como un campo es chico comparado con la Tierra,
+    pasamos los puntos a metros (x = este, y = norte) y usamos la "fórmula del cordón de zapato"."""
+    if len(puntos) < 3:
+        return 0.0, 0.0
+    lat0 = sum(p[0] for p in puntos) / len(puntos)
+    metros = [((lon * math.cos(math.radians(lat0))) * 111_320, lat * 111_320) for lat, lon in puntos]
+    area = 0.0
+    perimetro = 0.0
+    for i in range(len(metros)):
+        x1, y1 = metros[i]
+        x2, y2 = metros[(i + 1) % len(metros)]  # el último se une con el primero
+        area += x1 * y2 - x2 * y1
+        perimetro += math.hypot(x2 - x1, y2 - y1)
+    return abs(area) / 2 / 10_000, perimetro  # 1 hectárea = 10.000 m²
+
+
+def puntos_del_borde(campo):
+    """La lista de (lat, lon) del borde guardado del campo (vacía si no tiene)."""
+    if not campo.get("borde"):
+        return []
+    return [(lat, lon) for lon, lat in json.loads(campo["borde"])["coordinates"][0][:-1]]
+
+
+def borde_a_texto(puntos):
+    """Convierte la lista de puntos al formato GeoJSON (el estándar de los mapas) para guardarla."""
+    anillo = [[lon, lat] for lat, lon in puntos] + [[puntos[0][1], puntos[0][0]]]
+    return json.dumps({"type": "Polygon", "coordinates": [anillo]})
+
+
+def zona_del_campo(campo):
+    """La zona a analizar: el borde dibujado si existe; si no, un cuadrado aproximado.
+    Devuelve (caja [oeste, sur, este, norte], geometría GeoJSON, es_borde_real)."""
+    puntos = puntos_del_borde(campo)
+    if len(puntos) >= 3:
+        lats, lons = [p[0] for p in puntos], [p[1] for p in puntos]
+        return [min(lons), min(lats), max(lons), max(lats)], json.loads(campo["borde"]), True
+    o, s, e, n = recuadro(campo["lat"], campo["lon"], campo["hectareas"])
+    return [o, s, e, n], {"type": "Polygon", "coordinates": [[[o, s], [e, s], [e, n], [o, n], [o, s]]]}, False
 
 
 def recuadro(lat, lon, hectareas):
@@ -80,11 +123,10 @@ def url_capa_ndvi(item_id):
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
-def ndvi_promedio(item_id, caja):
-    """NDVI promedio del recuadro en una pasada (un número entre -1 y 1)."""
-    o, s, e, n = caja
-    zona = {"type": "Feature", "properties": {},
-            "geometry": {"type": "Polygon", "coordinates": [[[o, s], [e, s], [e, n], [o, n], [o, s]]]}}
+def ndvi_promedio(item_id, geometria_texto):
+    """NDVI promedio adentro de la zona (borde del campo) en una pasada (número entre -1 y 1).
+    La zona llega como texto GeoJSON para que el "cache" de Streamlit la pueda guardar."""
+    zona = {"type": "Feature", "properties": {}, "geometry": json.loads(geometria_texto)}
     r = requests.post(f"{DATOS}/statistics", timeout=60, json=zona,
                       params={"collection": "sentinel-2-l2a", "item": item_id,
                               "expression": NDVI, "asset_as_band": "true"})

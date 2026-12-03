@@ -16,7 +16,7 @@ Este archivo:
 import streamlit as st
 
 import base_datos as bd
-from paginas import (alertas, ayuda, campos, clima_pagina, diagnostico, en_vivo, guias, inicio,
+from paginas import (alertas, ayuda, campos, clima_pagina, diagnostico, en_vivo, guias, inicio, medir,
                      mapa, permisos, recorrida, reporte, riesgos, sin_senal, tareas)
 
 st.set_page_config(page_title="AgTech", page_icon="🌱", layout="wide")
@@ -113,6 +113,7 @@ if usuario["puede_usar_ia"]:
 administrar = [
     st.Page(reporte.mostrar, title="Reporte mensual", icon="📄", url_path="reporte"),
     st.Page(campos.mostrar, title="Campos y lotes", icon="🌾", url_path="campos"),
+    st.Page(medir.mostrar, title="Medir campos", icon="📐", url_path="medir"),
 ]
 if usuario["es_dueno"]:
     administrar.append(st.Page(permisos.mostrar, title="Personas y permisos", icon="🔑", url_path="permisos"))
