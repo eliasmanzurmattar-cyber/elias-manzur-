@@ -1,0 +1,21 @@
+# Mantiene despierta la app de Streamlit (gratis se duerme si nadie entra en 12 horas).
+# GitHub abre la app cada 6 horas con un navegador "invisible" y, si estaba dormida,
+# toca el botón para despertarla. De paso la base de Supabase también se usa y no se pausa.
+name: Mantener despierta la app
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # cada 6 horas
+  workflow_dispatch:          # también se puede correr a mano desde la pestaña Actions
+
+jobs:
+  despertar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: python despertar.py
