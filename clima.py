@@ -198,3 +198,140 @@ def alertas_lote(lote, campo, recorridas):
                         "texto": "Semana cálida: buen momento para revisar " + ", ".join(p["plagas"][:3]) + "."})
 
     return alertas
+
+
+# ------------------------------------------------------------------
+# Riesgos por CAMPO (no hace falta tener lotes cargados)
+# ------------------------------------------------------------------
+# Usa el clima HORA POR HORA de los últimos 3 días y los próximos 7.
+# Las reglas son simples y conocidas por los técnicos (son orientativas,
+# no reemplazan al ingeniero agrónomo):
+#   - Peronóspora de la vid: regla "3-10" (10 mm de lluvia y más de 10 °C).
+#   - Oídio de la vid: índice de Gubler (6 horas seguidas entre 21 y 30 °C).
+#   - Botrytis de la vid: muchas horas húmedas con 15 a 25 °C.
+#   - Repilo del olivo: hojas mojadas muchas horas con 10 a 20 °C.
+#   - Lepra (antracnosis) del olivo: lluvia con 15 a 25 °C cerca de cosecha.
+#   - Tuberculosis del olivo: heridas por helada o granizo + humedad.
+
+RIESGOS = {
+    "helada": ("❄️", "Helada", "Regá el día anterior, mantené el suelo limpio y prepará la defensa antihelada. "
+                               "Al otro día revisá brotes y flores."),
+    "granizo": ("🧊", "Tormenta con granizo", "Si tenés malla antigranizo, verificá que esté cerrada. Después de la "
+                                              "tormenta revisá daños y aplicá un cúprico para cerrar heridas."),
+    "viento": ("💨", "Viento fuerte / Zonda", "Regá antes (el Zonda deshidrata), no apliques productos y "
+                                             "revisá espalderas, mallas y postes."),
+    "peronospora": ("🍇", "Peronóspora (vid)", "Aplicá un preventivo (cobre o mancozeb) antes de la lluvia o dentro "
+                                              "de las 48 h. Revisá manchas aceitosas en hojas."),
+    "oidio": ("🍇", "Oídio (vid)", "Aplicá azufre o un antioídio. Revisá polvillo blanco en hojas y racimos."),
+    "botrytis": ("🍇", "Botrytis (vid)", "Deshojá para que se ventilen los racimos y evitá heridas. "
+                                         "Considerá un botryticida si el racimo está cerrando o madurando."),
+    "repilo": ("🫒", "Repilo (olivo)", "Aplicá cobre (preventivo) y revisá manchas redondas 'ojo de pavo' en hojas."),
+    "lepra": ("🫒", "Lepra / antracnosis (olivo)", "Aplicá cobre antes de las lluvias y, si es posible, adelantá "
+                                                  "la cosecha de los lotes con frutos dañados."),
+    "tuberculosis": ("🫒", "Tuberculosis (olivo)", "Hubo heridas por helada o granizo: aplicá cobre para cerrarlas y "
+                                                  "no podes con tiempo húmedo."),
+}
+
+
+@st.cache_data(ttl=3600, show_spinner="Calculando riesgos...")
+def clima_horario(lat, lon):
+    url = "https://api.open-meteo.com/v1/forecast"
+    parametros = {
+        "latitude": lat, "longitude": lon, "timezone": "auto", "past_days": 3, "forecast_days": 7,
+        "hourly": "temperature_2m,relative_humidity_2m,precipitation,wind_gusts_10m,weather_code",
+    }
+    datos = requests.get(url, params=parametros, timeout=20).json()
+    if "hourly" not in datos:
+        raise RuntimeError(datos.get("reason", "Open-Meteo no respondió"))
+    h = datos["hourly"]
+    return [{"hora": t, "dia": t[:10], "t": h["temperature_2m"][i], "hr": h["relative_humidity_2m"][i],
+             "lluvia": h["precipitation"][i] or 0, "rafaga": h["wind_gusts_10m"][i], "codigo": h["weather_code"][i]}
+            for i, t in enumerate(h["time"]) if h["temperature_2m"][i] is not None]
+
+
+def riesgos_campo(lat, lon):
+    """Lista de riesgos del campo: cada uno con clave, sev (alta/media), cuándo y detalle."""
+    horas = clima_horario(lat, lon)
+    hoy = date.today().isoformat()
+    mes = mes_sur(date.today().month, lat)
+    dias = {}
+    for x in horas:
+        dias.setdefault(x["dia"], []).append(x)
+    resultado = []
+
+    def agregar(clave, sev, cuando, detalle):
+        resultado.append({"clave": clave, "sev": sev, "cuando": cuando, "detalle": detalle})
+
+    futuros = {d: hs for d, hs in dias.items() if d >= hoy}
+
+    # Helada (próximos días)
+    for d, hs in futuros.items():
+        tmin = min(x["t"] for x in hs)
+        if tmin <= 2:
+            agregar("helada", "alta" if tmin <= 0 else "media", d, f"Mínima de {tmin:.1f} °C.")
+            break
+
+    # Granizo y viento
+    for d, hs in futuros.items():
+        if any(x["codigo"] in (96, 99) for x in hs):
+            agregar("granizo", "alta", d, "El pronóstico marca tormenta con granizo.")
+            break
+    for d, hs in futuros.items():
+        rafaga = max((x["rafaga"] or 0) for x in hs)
+        if rafaga >= 60:
+            seco = min(x["hr"] for x in hs) <= 20
+            agregar("viento", "alta" if rafaga >= 80 else "media", d,
+                    f"Ráfagas de {rafaga:.0f} km/h" + (" con aire muy seco (posible Zonda)." if seco else "."))
+            break
+
+    # Horas húmedas por día (lluvia o humedad muy alta)
+    def humedas(hs, tmin, tmax):
+        return sum(1 for x in hs if (x["lluvia"] > 0.1 or x["hr"] >= 90) and tmin <= x["t"] <= tmax)
+
+    # --- Vid ---
+    temporada_vid = mes in (10, 11, 12, 1, 2, 3)  # brotación a cosecha
+    if temporada_vid:
+        claves = sorted(dias)
+        for i in range(len(claves) - 1):  # lluvia de 2 días seguidos
+            d1, d2 = claves[i], claves[i + 1]
+            lluvia = sum(x["lluvia"] for x in dias[d1] + dias[d2])
+            tmedia = sum(x["t"] for x in dias[d1] + dias[d2]) / len(dias[d1] + dias[d2])
+            if lluvia >= 10 and tmedia >= 10:
+                agregar("peronospora", "alta" if lluvia >= 20 else "media", d1,
+                        f"{lluvia:.0f} mm en 2 días con {tmedia:.0f} °C de media (regla 3-10).")
+                break
+        racha = 0
+        for d in claves:  # índice de Gubler simplificado
+            seguidas = mejor = 0
+            for x in dias[d]:
+                seguidas = seguidas + 1 if 21 <= x["t"] <= 30 else 0
+                mejor = max(mejor, seguidas)
+            racha = racha + 1 if mejor >= 6 else 0
+            if racha >= 3:
+                agregar("oidio", "alta", d, "3 días seguidos con 6 horas o más entre 21 y 30 °C.")
+                break
+        if mes in (12, 1, 2, 3):
+            for d in claves:
+                h = humedas(dias[d], 15, 25)
+                if h >= 12:
+                    agregar("botrytis", "alta" if h >= 18 else "media", d, f"{h} horas húmedas con 15 a 25 °C.")
+                    break
+
+    # --- Olivo ---
+    for d in sorted(dias):
+        h = humedas(dias[d], 10, 20)
+        if h >= 10 and mes in (3, 4, 5, 6, 7, 8, 9, 10):
+            agregar("repilo", "alta" if h >= 16 else "media", d, f"{h} horas con hoja mojada y 10 a 20 °C.")
+            break
+    if mes in (3, 4, 5, 6):  # frutos madurando
+        for d in sorted(dias):
+            lluvia = sum(x["lluvia"] for x in dias[d])
+            tmedia = sum(x["t"] for x in dias[d]) / len(dias[d])
+            if lluvia >= 5 and 15 <= tmedia <= 25:
+                agregar("lepra", "alta" if lluvia >= 15 else "media", d,
+                        f"{lluvia:.0f} mm con {tmedia:.0f} °C de media y frutos madurando.")
+                break
+    if any(r["clave"] in ("helada", "granizo") and r["sev"] == "alta" for r in resultado):
+        agregar("tuberculosis", "media", "después del evento", "Las heridas de helada o granizo son la entrada de la bacteria.")
+
+    return resultado
