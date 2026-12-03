@@ -8,3 +8,4 @@ truststore         # usa los certificados de seguridad de Windows (para https)
 pillow             # achica las fotos antes de guardarlas
 pg8000             # habla con la base de datos en la nube (Supabase)
 anthropic          # (opcional) la IA de Claude, solo si cargás una clave
+fpdf2              # arma el reporte mensual en PDF
