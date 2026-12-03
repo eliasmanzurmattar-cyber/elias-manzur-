@@ -6,6 +6,7 @@ import base_datos as bd
 import clima
 import ia
 from cultivos import ESTADOS, RIEGOS, SINTOMAS, nombre_cultivo
+from paginas.ayuda import explicar
 from paginas.comun import elegir_lote
 
 
@@ -32,6 +33,7 @@ def armar_contexto(campo, lote):
 
 def mostrar():
     st.title("🤖 Diagnóstico con IA")
+    explicar("diagnostico")
     if not ia.hay_ia():
         st.warning("La IA no está activada. Necesita una clave de API de Anthropic (es paga, unos centavos "
                    "por consulta). Las instrucciones están en el archivo **LEEME.md**.")

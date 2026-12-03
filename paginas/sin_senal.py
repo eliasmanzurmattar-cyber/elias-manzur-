@@ -8,6 +8,7 @@ import streamlit as st
 
 import base_datos as bd
 from cultivos import nombre_cultivo
+from paginas.ayuda import explicar
 from paginas.comun import usuario
 
 # La "mini app" que funciona sin señal vive en GitHub Pages (carpeta docs/ del repositorio).
@@ -30,6 +31,7 @@ def link_personal():
 
 def mostrar():
     st.title("📲 Usar sin señal")
+    explicar("sin_senal")
     st.write("En el campo muchas veces no hay datos. Con esto, cada persona puede cargar **recorridas y "
              "tareas en el celular sin señal**: quedan guardadas en el teléfono y **se suben solas** "
              "cuando vuelve la señal y abrís el ícono.")

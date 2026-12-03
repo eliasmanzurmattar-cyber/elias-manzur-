@@ -9,6 +9,7 @@ from fpdf import FPDF
 import base_datos as bd
 import clima
 from cultivos import ESTADOS, RIEGOS, SINTOMAS, nombre_cultivo
+from paginas.ayuda import explicar
 from paginas.comun import usuario
 from paginas.tareas import plata
 
@@ -144,6 +145,7 @@ def mostrar():
     st.title("📄 Reporte mensual")
     st.caption("Un resumen del mes por campo: clima, recorridas, tareas y costos. "
                "Se descarga en PDF para guardarlo o compartirlo.")
+    explicar("reporte")
     campos = bd.listar_campos(usuario())
     if not campos:
         st.info("Todavía no hay campos.")

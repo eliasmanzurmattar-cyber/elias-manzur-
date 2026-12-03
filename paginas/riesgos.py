@@ -5,6 +5,7 @@ import streamlit as st
 import base_datos as bd
 import clima
 from cultivos import SEVERIDAD
+from paginas.ayuda import QUE_ES, explicar, leyenda_colores
 from paginas.comun import link_google_maps, usuario
 
 
@@ -13,6 +14,8 @@ def mostrar():
     st.caption("Helada, granizo, viento (Zonda) y enfermedades típicas del olivo y la vid, "
                "calculadas con el clima hora por hora de los últimos 3 días y los próximos 7. "
                "Son orientativas: ante la duda, consultá al ingeniero agrónomo.")
+    explicar("riesgos")
+    leyenda_colores()
 
     campos = [c for c in bd.listar_campos(usuario()) if c["lat"] is not None]
     if not campos:
@@ -35,5 +38,6 @@ def mostrar():
             for r in riesgos:
                 emoji, titulo, que_hacer = clima.RIESGOS[r["clave"]]
                 st.markdown(f"**{emoji} {titulo}** · {SEVERIDAD[r['sev']]} · {r['cuando']}  \n"
-                            f"{r['detalle']}  \n👉 *Qué hacer:* {que_hacer}")
+                            f"❓ *Qué es:* {QUE_ES[r['clave']]}  \n"
+                            f"📊 *Por qué avisa:* {r['detalle']}  \n👉 *Qué hacer:* {que_hacer}")
             st.markdown(f"[Ver en Google Maps ↗]({link_google_maps(campo['lat'], campo['lon'])})")

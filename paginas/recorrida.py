@@ -7,12 +7,14 @@ import streamlit as st
 import base_datos as bd
 import ia
 from cultivos import ESTADOS, SINTOMAS, nombre_cultivo
+from paginas.ayuda import explicar
 from paginas.comun import elegir_lote, usuario
 
 
 def mostrar():
     st.title("📝 Cargar recorrida")
     st.caption("Contá cómo viste el lote hoy. Son 4 pasos cortos.")
+    explicar("recorrida")
 
     st.subheader("1. ¿Qué lote recorriste?")
     campo, lote = elegir_lote("recorrida")

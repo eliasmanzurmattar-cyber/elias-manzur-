@@ -5,6 +5,7 @@ from datetime import date
 import streamlit as st
 
 from cultivos import GUIAS, PERFILES, nombre_cultivo
+from paginas.ayuda import explicar
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
@@ -12,6 +13,7 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
 
 def mostrar():
     st.title("📖 Guías de cultivo")
+    explicar("guias")
     clave = st.selectbox("Cultivo", list(PERFILES), format_func=nombre_cultivo)
     p, g = PERFILES[clave], GUIAS[clave]
 

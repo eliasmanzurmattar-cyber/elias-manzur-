@@ -5,6 +5,7 @@ from datetime import date
 import streamlit as st
 
 import base_datos as bd
+from paginas.ayuda import explicar
 from paginas.comun import usuario
 
 
@@ -16,6 +17,7 @@ def plata(numero):
 def mostrar():
     st.title("🧰 Registro de tareas")
     st.caption("Anotá cada trabajo con su costo: así tenés el historial y lo que se gastó en cada campo.")
+    explicar("tareas")
 
     campos = bd.listar_campos(usuario())
     if not campos:

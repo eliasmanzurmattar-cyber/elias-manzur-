@@ -5,6 +5,7 @@ import streamlit as st
 import base_datos as bd
 from clima import alertas_lote
 from cultivos import ALERTAS, SEVERIDAD, nombre_cultivo
+from paginas.ayuda import explicar, leyenda_colores
 from paginas.comun import usuario
 
 ORDEN = {"alta": 0, "media": 1, "info": 2}
@@ -33,6 +34,13 @@ def tarjeta(a):
 def mostrar():
     st.title("🚨 Alertas")
     st.caption("Se calculan con el pronóstico real (Open-Meteo) y con las recorridas que cargás.")
+    explicar("alertas")
+    leyenda_colores()
+    if not any(bd.listar_lotes(c["id"]) for c in bd.listar_campos(usuario())):
+        st.info("Todavía no hay lotes cargados, y estas alertas son **por lote** (dependen del cultivo). "
+                "Cuando agregues lotes en **Campos y lotes** van a aparecer acá. Mientras tanto, los avisos "
+                "de clima de cada campo están en **Riesgos por campo**.")
+        return
     alertas = todas_las_alertas()
     if not alertas:
         st.success("Sin alertas. ¡Todo tranquilo! 🌱")

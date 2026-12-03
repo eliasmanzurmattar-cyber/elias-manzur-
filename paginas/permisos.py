@@ -3,11 +3,13 @@
 import streamlit as st
 
 import base_datos as bd
+from paginas.ayuda import explicar
 
 
 def mostrar():
     st.title("🔑 Personas y permisos")
     st.caption("Solo vos (el dueño) ves esta página.")
+    explicar("permisos")
 
     with st.expander("➕ Agregar una persona"):
         with st.form("nueva_persona", clear_on_submit=True):

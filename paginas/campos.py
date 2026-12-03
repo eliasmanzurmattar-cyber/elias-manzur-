@@ -6,6 +6,7 @@ from streamlit_folium import st_folium
 
 import base_datos as bd
 from cultivos import PERFILES, RIEGOS, nombre_cultivo
+from paginas.ayuda import explicar
 from paginas.comun import link_google_maps, usuario
 
 
@@ -88,6 +89,7 @@ def formulario_lote(campo, lote=None):
 
 def mostrar():
     st.title("🌾 Campos y lotes")
+    explicar("campos")
     puede_editar = usuario()["puede_editar_campos"]
     if not puede_editar:
         st.info("Podés ver los campos, pero el dueño no te dio permiso para editarlos.")
