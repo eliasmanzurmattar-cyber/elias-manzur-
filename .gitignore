@@ -1,5 +1,5 @@
 # Cosas que NUNCA se suben a internet
-.streamlit/secrets.toml
+**/.streamlit/secrets.toml
 agtech.db
 fotos/
 para-github/
