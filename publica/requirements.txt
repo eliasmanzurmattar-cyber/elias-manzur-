@@ -1,0 +1,11 @@
+# Librerías que usa la app. Se instalan con:
+#   py -m pip install -r requirements.txt
+streamlit          # arma la página web con Python
+folium             # dibuja el mapa del mundo
+streamlit-folium   # muestra el mapa adentro de Streamlit
+requests           # pide el clima a Open-Meteo por internet
+truststore         # usa los certificados de seguridad de Windows (para https)
+pillow             # achica las fotos antes de guardarlas
+pg8000             # habla con la base de datos en la nube (Supabase)
+anthropic          # (opcional) la IA de Claude, solo si cargás una clave
+fpdf2              # arma el reporte mensual en PDF
