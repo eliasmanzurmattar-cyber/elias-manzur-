@@ -5,6 +5,7 @@ from datetime import date
 import streamlit as st
 
 import base_datos as bd
+from clima import fecha_linda
 from paginas.ayuda import explicar
 from paginas.comun import usuario
 
@@ -60,7 +61,7 @@ def mostrar():
     st.write(" · ".join(f"{bd.TIPOS_TAREA.get(k, k)}: {plata(v)}" for k, v in por_tipo.items()))
 
     for t in tareas:
-        texto = (f"**{t['fecha']}** · {bd.TIPOS_TAREA.get(t['tipo'], t['tipo'])} · "
+        texto = (f"**{fecha_linda(t['fecha'])}** · {bd.TIPOS_TAREA.get(t['tipo'], t['tipo'])} · "
                  f"{t['lote'] or 'todo el campo'} · {plata(t['costo'] or 0)} · {t['usuario']}")
         if t["detalle"]:
             texto += f"  \n{t['detalle']}"

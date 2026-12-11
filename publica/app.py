@@ -16,6 +16,12 @@ Este archivo:
 import importlib
 import os
 import sys
+import time
+
+# El servidor de Streamlit está en hora de Londres (UTC): sin esto, después de las 21 hs
+# la app creía que ya era "mañana" (fechas de recorridas y tareas, pronóstico de "hoy").
+os.environ["TZ"] = "America/Argentina/Buenos_Aires"
+time.tzset()
 
 import streamlit as st
 
@@ -159,4 +165,4 @@ aprender = [
 ]
 
 st.navigation({"📅 Día a día": dia_a_dia, "👀 Ver los campos": mirar,
-               "🗂️ Administrar": administrar, "🎓 Aprender": aprender}).run()
+               "🗂️ Administrar": administrar, "🎓 Aprender": aprender}, expanded=True).run()

@@ -6,6 +6,7 @@ import streamlit as st
 
 import base_datos as bd
 import ia
+from clima import fecha_linda
 from cultivos import ESTADOS, SINTOMAS, nombre_cultivo
 from paginas.ayuda import explicar
 from paginas.comun import elegir_lote, usuario
@@ -20,23 +21,30 @@ def mostrar():
     campo, lote = elegir_lote("recorrida")
     if not lote:
         return
-    fecha = st.date_input("Fecha", value=date.today(), format="DD/MM/YYYY")
+    ronda = st.session_state.get("recorrida_ronda", 0)  # cambia después de guardar: deja todo en blanco
+    k = f"_{ronda}"
+    if st.session_state.pop("recorrida_guardada", False):
+        st.success("¡Recorrida guardada! Mirá **Alertas de lotes** para ver si hay algo que hacer. "
+                   "Abajo quedó en **Recorridas anteriores**.")
+    fecha = st.date_input("Fecha", value=date.today(), format="DD/MM/YYYY", key="fecha" + k)
 
     st.subheader("2. ¿Cómo lo viste?")
-    estado = st.radio("Estado general", list(ESTADOS), format_func=ESTADOS.get, index=3, horizontal=True)
-    sintomas = st.multiselect("¿Viste alguno de estos problemas?", list(SINTOMAS), format_func=SINTOMAS.get)
+    estado = st.radio("Estado general", list(ESTADOS), format_func=ESTADOS.get, index=3, horizontal=True,
+                      key="estado" + k)
+    sintomas = st.multiselect("¿Viste alguno de estos problemas?", list(SINTOMAS), format_func=SINTOMAS.get,
+                              key="sintomas" + k)
 
     st.subheader("3. Lluvia y notas")
     lluvia = st.number_input("¿Cuánto marcó el pluviómetro? (mm, dejalo en 0 si no llovió)",
-                             min_value=0.0, step=1.0)
-    notas = st.text_area("Notas (lo que quieras anotar)")
+                             min_value=0.0, step=1.0, key="lluvia" + k)
+    notas = st.text_area("Notas (lo que quieras anotar)", key="notas" + k)
 
     st.subheader("4. Fotos (opcional)")
     fotos = st.file_uploader("Subí fotos del lote", type=["jpg", "jpeg", "png", "webp"],
-                             accept_multiple_files=True)
+                             accept_multiple_files=True, key="fotos" + k)
     camara = None
-    if st.toggle("📷 Sacar una foto con la cámara"):
-        camara = st.camera_input("Foto")
+    if st.toggle("📷 Sacar una foto con la cámara", key="camara_si" + k):
+        camara = st.camera_input("Foto", key="camara" + k)
     todas = [f.getvalue() for f in fotos or []] + ([camara.getvalue()] if camara else [])
 
     # Lectura de la foto con IA (si la persona tiene permiso y hay clave)
@@ -54,13 +62,14 @@ def mostrar():
         bd.guardar_recorrida(lote["id"], fecha.isoformat(), usuario()["nombre"],
                              estado, sintomas, lluvia or None, notas, lectura, fotos=todas)
         st.session_state.pop("lectura_ia", None)
-        st.success("¡Recorrida guardada! Mirá la página **Alertas** para ver si hay algo que hacer.")
-        st.balloons()
+        st.session_state["recorrida_ronda"] = ronda + 1
+        st.session_state["recorrida_guardada"] = True
+        st.rerun()
 
     st.divider()
     st.subheader(f"Recorridas anteriores de {lote['nombre']}")
     for r in bd.listar_recorridas(lote["id"], 20):
-        with st.expander(f"{r['fecha']} · {ESTADOS.get(r['estado'], '')} · {r['usuario']}"):
+        with st.expander(f"{fecha_linda(r['fecha'])} · {ESTADOS.get(r['estado'], '')} · {r['usuario']}"):
             if r["sintomas"]:
                 st.write("Problemas: " + ", ".join(SINTOMAS.get(s, s) for s in r["sintomas"]))
             if r["lluvia_mm"]:

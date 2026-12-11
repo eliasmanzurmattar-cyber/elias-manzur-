@@ -56,6 +56,7 @@ def mostrar():
                         st.success("PIN cambiado.")
                     else:
                         st.error("El PIN tiene que tener de 4 a 8 números.")
-            if st.button(f"🗑️ Quitar a {u['nombre']}", key=f"quitar_{u['id']}"):
-                bd.borrar_usuario(u["id"])
-                st.rerun()
+            if st.checkbox(f"Quiero quitar a {u['nombre']} de la app", key=f"conf_quitar_{u['id']}"):
+                if st.button(f"🗑️ Quitar a {u['nombre']}", key=f"quitar_{u['id']}"):
+                    bd.borrar_usuario(u["id"])
+                    st.rerun()
