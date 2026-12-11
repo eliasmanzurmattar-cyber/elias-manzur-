@@ -9,6 +9,34 @@ from paginas.ayuda import explicar, leyenda_colores, primeros_pasos
 from paginas.comun import tiene_ubicacion, usuario
 
 
+def clima_de_hoy(campos):
+    """Una tarjetita por campo: cómo está el tiempo hoy y si va a llover en los próximos días."""
+    con_ubicacion = [c for c in campos if tiene_ubicacion(c)]
+    if not con_ubicacion:
+        return
+    st.subheader("⛅ El tiempo hoy")
+    columnas = st.columns(min(len(con_ubicacion), 3))
+    for i, campo in enumerate(con_ubicacion):
+        with columnas[i % len(columnas)].container(border=True):
+            try:
+                p = clima.pronostico(campo["lat"], campo["lon"])
+            except Exception:
+                st.caption(f"**{campo['nombre']}**: no se pudo traer el clima ahora.")
+                continue
+            hoy = p["futuro"][0] if p["futuro"] else None
+            actual = p["actual"]
+            st.markdown(f"**{campo['nombre']}**  \n{clima.describir(actual['codigo'] if actual['codigo'] is not None else (hoy or {}).get('codigo'))}")
+            if actual["temp"] is not None:
+                st.markdown(f"🌡️ Ahora **{actual['temp']:.0f} °C**"
+                            + (f" · mín {hoy['tmin']:.0f} / máx {hoy['tmax']:.0f} °C" if hoy else ""))
+            proximos = p["futuro"][:3]
+            lluvia = sum(d["lluvia"] for d in proximos)
+            if lluvia >= 1:
+                st.markdown(f"🌧️ Lluvia en 3 días: **{lluvia:.0f} mm**")
+            else:
+                st.markdown("☀️ Sin lluvia en los próximos 3 días")
+
+
 def mostrar():
     st.title(f"🌱 Hola, {usuario()['nombre']}")
     explicar("inicio")
@@ -27,6 +55,8 @@ def mostrar():
     c3.metric("Hectáreas", f"{sum(c['hectareas'] or 0 for c in campos):g}",
               help="Suma aproximada de todos los campos (1 ha = 10.000 m²).")
     c4.metric("Alertas urgentes", len(urgentes), help="Avisos 🔴 de los lotes que hay que atender hoy.")
+
+    clima_de_hoy(campos)
 
     # Riesgos de clima de cada campo (no necesitan lotes)
     st.subheader("⚠️ Riesgos de los próximos días")

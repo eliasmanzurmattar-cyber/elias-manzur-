@@ -60,6 +60,9 @@ def _conexion_nube(url):
         database=u.path.lstrip("/") or "postgres", ssl_context=True,
     )
     con.cursor().execute("SET search_path TO publica")  # las tablas de esta app viven en "publica"
+    # Lo confirmamos enseguida: si no, el primer error (por ejemplo, un email repetido al crear
+    # una cuenta) deshace también este SET y la app deja de encontrar sus tablas para todos.
+    con.commit()
     return con
 
 
@@ -88,8 +91,9 @@ class BD:
                 for intento in range(3):
                     try:
                         self.con = _conexion_nube(self.url)
-                        self.con.cursor().execute("SELECT set_config('app.cuenta', %s, false)",
-                                                  (_cuenta_actual(),))
+                        cursor = self.con.cursor()
+                        cursor.execute("SET search_path TO publica")
+                        cursor.execute("SELECT set_config('app.cuenta', %s, false)", (_cuenta_actual(),))
                         break
                     except Exception:
                         _conexion_nube.clear()
@@ -271,10 +275,19 @@ def crear_cuenta(email, nombre, clave):
     except Exception:
         return None, "Ya existe una cuenta con ese email. Probá entrar."
     st.session_state["cuenta_id"] = cuenta_id  # desde acá, todo lo que se guarde es de esta cuenta
-    crear_usuario(nombre, secrets.token_hex(8), es_dueno=True)  # el dueño entra con email y contraseña
+    return cuenta_id, _id_del_dueno(nombre)
+
+
+def _id_del_dueno(nombre):
+    """El usuario dueño de la cuenta actual. Si falta (porque al crear la cuenta se cortó
+    internet justo en el medio), lo crea ahora, así la cuenta nunca queda trabada."""
     with BD() as bd:
         dueno = bd.fila("SELECT id FROM usuarios WHERE es_dueno = 1")
-    return cuenta_id, dueno["id"]
+    if not dueno:
+        crear_usuario(nombre.strip() or "Dueño", secrets.token_hex(8), es_dueno=True)  # entra con email y contraseña
+        with BD() as bd:
+            dueno = bd.fila("SELECT id FROM usuarios WHERE es_dueno = 1")
+    return dueno["id"]
 
 
 def entrar_dueno(email, clave):
@@ -296,9 +309,7 @@ def entrar_dueno(email, clave):
     with BD() as bd:
         bd.ejecutar("SELECT publica.anotar_intento(?, 0, '')", (c["id"],))
     st.session_state["cuenta_id"] = c["id"]
-    with BD() as bd:
-        dueno = bd.fila("SELECT id FROM usuarios WHERE es_dueno = 1")
-    return c["id"], dueno["id"]
+    return c["id"], _id_del_dueno(c["nombre"])
 
 
 def entrar_empleado(email_cuenta, nombre, pin):
@@ -467,6 +478,8 @@ def listar_campos(usuario=None):
     """Lista los campos. Si le pasás el usuario, solo los que puede ver."""
     with BD() as bd:
         filas = bd.filas("SELECT * FROM campos ORDER BY nombre")
+    for f in filas:
+        f["hectareas"] = f["hectareas"] or 0
     if usuario and not usuario["es_dueno"] and not usuario["ve_todos_los_campos"]:
         permitidos = campos_permitidos(usuario["id"])
         filas = [c for c in filas if c["id"] in permitidos]
@@ -491,8 +504,12 @@ def borrar_campo(campo_id):
 def listar_lotes(campo_id=None):
     with BD() as bd:
         if campo_id:
-            return bd.filas("SELECT * FROM lotes WHERE campo_id=? ORDER BY nombre", (campo_id,))
-        return bd.filas("SELECT * FROM lotes ORDER BY nombre")
+            filas = bd.filas("SELECT * FROM lotes WHERE campo_id=? ORDER BY nombre", (campo_id,))
+        else:
+            filas = bd.filas("SELECT * FROM lotes ORDER BY nombre")
+    for f in filas:
+        f["hectareas"] = f["hectareas"] or 0  # si quedó vacío, que cuente como 0 y no rompa las cuentas
+    return filas
 
 
 def guardar_borde(campo_id, borde, hectareas, perimetro):

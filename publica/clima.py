@@ -33,6 +33,27 @@ CODIGOS = {
 }
 
 
+DIAS_SEMANA = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+def fecha_linda(texto):
+    """'2026-12-17' -> 'hoy', 'mañana' o 'miércoles 17/12'. Si no es una fecha, la deja igual."""
+    try:
+        d = date.fromisoformat(str(texto)[:10])
+    except ValueError:
+        return texto
+    dias = (d - date.today()).days
+    if dias == 0:
+        return "hoy"
+    if dias == 1:
+        return "mañana"
+    if dias == -1:
+        return "ayer"
+    if 0 < dias < 7:
+        return f"{DIAS_SEMANA[d.weekday()]} {d:%d/%m}"
+    return f"{d:%d/%m/%Y}"
+
+
 def describir(codigo):
     return CODIGOS.get(codigo, "🌡️ —")
 
@@ -363,7 +384,7 @@ def riesgos_campo(lat, lon):
     resultado = []
 
     def agregar(clave, sev, cuando, detalle):
-        resultado.append({"clave": clave, "sev": sev, "cuando": cuando, "detalle": detalle})
+        resultado.append({"clave": clave, "sev": sev, "cuando": fecha_linda(cuando), "detalle": detalle})
 
     futuros = {d: hs for d, hs in dias.items() if d >= hoy}
 
