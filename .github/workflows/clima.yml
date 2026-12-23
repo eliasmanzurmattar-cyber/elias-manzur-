@@ -1,0 +1,49 @@
+# Baja el pronóstico del clima de cada campo (Open-Meteo) y lo guarda en la rama
+# "datos-clima" de este repositorio. La app AgTech (Claude) lo copia de ahí.
+# Se guarda en otra rama para que la app de Streamlit NO se reinicie con cada pronóstico.
+# Si Open-Meteo falla, reintenta (y hay una corrida de respaldo 1 h 30 después);
+# el último pronóstico bueno nunca se borra.
+name: Pronóstico del clima
+
+on:
+  schedule:
+    - cron: "10 0,8 * * *"    # 21:10 y 5:10 hora argentina
+    - cron: "40 1,9 * * *"    # respaldo: 22:40 y 6:40 (no consulta si ya está fresco)
+  workflow_dispatch:          # también se puede correr a mano desde la pestaña Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clima
+  cancel-in-progress: false
+
+jobs:
+  clima:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Traer los pronósticos guardados (rama datos-clima)
+        run: |
+          if git ls-remote --exit-code --heads origin datos-clima; then
+            git fetch --depth 1 origin datos-clima
+            git worktree add datos origin/datos-clima
+            cd datos && git checkout -B datos-clima
+          else
+            git worktree add --detach datos
+            cd datos && git checkout --orphan datos-clima && git rm -rqf .
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bajar pronóstico
+        run: python clima/clima_github.py clima/campos.json datos/pronostico
+      - name: Guardar
+        run: |
+          cd datos
+          git add pronostico
+          if git diff --cached --quiet; then echo "sin cambios"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Pronóstico $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin datos-clima
